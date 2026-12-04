@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { onAuthStateChanged, signInWithCustomToken, signOut, type User } from "firebase/auth";
 import { getFirebaseAuth } from "@/lib/firebase";
+import { Logo } from "@/components/logo";
 import { isValidGithubLogin, listMemberLogins } from "@/lib/members";
 import { listRepositories, parseRepository } from "@/lib/repositories";
 import { isValidDiscordWebhookUrl } from "@/lib/discord";
@@ -135,6 +136,7 @@ export function AdminPanel() {
       <CenteredScreen>
         <form onSubmit={handleSignIn} className="flex w-full max-w-sm flex-col gap-5 rounded-xl border border-zinc-200 bg-white p-8 shadow-sm dark:border-zinc-800 dark:bg-zinc-900">
           <div>
+            <Logo className="mb-5 h-10 w-auto text-[#101F36] dark:text-white" />
             <p className="text-sm font-medium text-zinc-500">Polsar Studio</p>
             <h1 className="mt-1 text-2xl font-semibold tracking-tight">Admin sign in</h1>
           </div>
@@ -171,9 +173,12 @@ export function AdminPanel() {
     <div className="flex flex-1 flex-col bg-zinc-50 md:flex-row dark:bg-zinc-950">
       <aside className="flex shrink-0 flex-col border-b border-zinc-200 bg-white md:sticky md:top-0 md:h-dvh md:w-60 md:border-r md:border-b-0 dark:border-zinc-800 dark:bg-zinc-900">
         <div className="flex items-center justify-between gap-3 px-5 py-4 md:py-5">
-          <div>
-            <p className="font-semibold tracking-tight">Polsar Studio</p>
-            <p className="text-xs text-zinc-500">Admin</p>
+          <div className="flex items-center gap-3">
+            <Logo className="h-7 w-auto shrink-0 text-[#101F36] dark:text-white" />
+            <div>
+              <p className="font-semibold tracking-tight">Polsar Studio</p>
+              <p className="text-xs text-zinc-500">Admin</p>
+            </div>
           </div>
           <button type="button" onClick={handleSignOut} className="text-sm text-zinc-500 hover:text-zinc-900 md:hidden dark:hover:text-zinc-100">
             Sign out

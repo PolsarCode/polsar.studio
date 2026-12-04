@@ -17,7 +17,7 @@ export async function Repositories() {
   const repositories = await Promise.all((await getRepositoryNames()).map(getGithubRepository));
   if (repositories.length === 0) return null;
   return (
-    <section className="w-full max-w-4xl px-6 py-16">
+    <section id="repositories" className="w-full max-w-4xl scroll-mt-16 px-6 py-16">
       <h2 className="text-center text-sm font-semibold uppercase tracking-widest text-zinc-500">Repositories</h2>
       <ul className="mt-8 grid grid-cols-[repeat(auto-fit,minmax(min(100%,15rem),17rem))] justify-center gap-4">
         {repositories.map((repository) => (
