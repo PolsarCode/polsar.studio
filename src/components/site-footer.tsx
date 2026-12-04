@@ -2,6 +2,7 @@ import Link from "next/link";
 import { cacheLife } from "next/cache";
 import { Logo } from "@/components/logo";
 import { SITE_MENU } from "@/lib/site-menu";
+import { ThemeToggle } from "@/components/theme-toggle";
 
 async function currentYear(): Promise<number> {
   "use cache";
@@ -31,7 +32,10 @@ export async function SiteFooter() {
         </nav>
       </div>
       <div className="border-t border-zinc-200 dark:border-zinc-800">
-        <p className="mx-auto max-w-6xl px-6 py-6 text-center text-sm text-zinc-500">Polsar Studio © {year}</p>
+        <div className="mx-auto flex max-w-6xl flex-col items-center gap-4 px-6 py-6">
+          <ThemeToggle />
+          <p className="text-center text-sm text-zinc-500">Polsar Studio © {year}</p>
+        </div>
       </div>
     </footer>
   );

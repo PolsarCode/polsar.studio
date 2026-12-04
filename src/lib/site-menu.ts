@@ -1,4 +1,6 @@
 export const SITE_MENU = [
-  { href: "/#members", label: "Members" },
-  { href: "/#repositories", label: "Repositories" },
+  { href: "/#services", label: "Services" },
+  { href: "/#approach", label: "Approach" },
+  { href: "/#members", label: "Team" },
+  { href: "/#repositories", label: "Open source" },
 ];
