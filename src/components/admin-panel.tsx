@@ -10,12 +10,20 @@ import { addMember, addRepository, removeMember, removeRepository, signInHeadAdm
 const inputClass = "rounded-lg border border-zinc-300 bg-transparent px-4 py-2 text-sm outline-none focus:border-zinc-500 dark:border-zinc-700";
 const buttonClass = "rounded-full border border-zinc-300 px-5 py-2 text-sm font-medium transition-colors hover:border-zinc-500 dark:border-zinc-700 dark:hover:border-zinc-500";
 
+type Tab = "members" | "repositories";
+
+const TABS: { id: Tab; label: string }[] = [
+  { id: "members", label: "Members" },
+  { id: "repositories", label: "Repositories" },
+];
+
 export function AdminPanel() {
   const [user, setUser] = useState<User | null>(null);
   const [authorized, setAuthorized] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [password, setPassword] = useState("");
+  const [tab, setTab] = useState<Tab>("members");
   const [submitting, setSubmitting] = useState(false);
 
   useEffect(
@@ -82,8 +90,18 @@ export function AdminPanel() {
   return (
     <main className="flex flex-1 flex-col items-center justify-center gap-8 p-8 text-center">
       <h1 className="text-3xl font-semibold tracking-tight">Admin</h1>
-      <ListManager user={user} title="Members" placeholder="GitHub username" emptyText="No members yet." load={listMemberLogins} parse={parseMember} invalidText="Enter a valid GitHub username." format={formatMember} add={addMember} remove={removeMember} />
-      <ListManager user={user} title="Repositories" placeholder="owner/repository" emptyText="No repositories yet." load={listRepositories} parse={parseRepository} invalidText="Enter a repository like BosEriko/life." format={formatRepository} add={addRepository} remove={removeRepository} />
+      <div role="tablist" className="flex gap-1 rounded-full border border-zinc-200 p-1 dark:border-zinc-800">
+        {TABS.map(({ id, label }) => (
+          <button key={id} type="button" role="tab" aria-selected={tab === id} onClick={() => setTab(id)} className={`rounded-full px-4 py-1.5 text-sm font-medium transition-colors ${tab === id ? "bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-900" : "text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-100"}`}>
+            {label}
+          </button>
+        ))}
+      </div>
+      {tab === "members" ? (
+        <ListManager key="members" user={user} title="Members" placeholder="GitHub username" emptyText="No members yet." load={listMemberLogins} parse={parseMember} invalidText="Enter a valid GitHub username." format={formatMember} add={addMember} remove={removeMember} />
+      ) : (
+        <ListManager key="repositories" user={user} title="Repositories" placeholder="owner/repository" emptyText="No repositories yet." load={listRepositories} parse={parseRepository} invalidText="Enter a repository like BosEriko/life." format={formatRepository} add={addRepository} remove={removeRepository} />
+      )}
       <button type="button" onClick={handleSignOut} className={buttonClass}>
         Sign out
       </button>

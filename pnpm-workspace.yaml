@@ -3,3 +3,5 @@ allowBuilds:
   protobufjs: true
   sharp: false
   unrs-resolver: false
+overrides:
+  jose: ^5.10.0
