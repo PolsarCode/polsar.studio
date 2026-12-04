@@ -4,8 +4,8 @@ import { useEffect, useState, type FormEvent } from "react";
 import { onAuthStateChanged, signInWithEmailAndPassword, signOut, type User } from "firebase/auth";
 import { getFirebaseAuth } from "@/lib/firebase";
 import { isHeadAdmin } from "@/lib/admin";
-import { addMember, isValidGithubLogin, listMemberLogins, removeMember } from "@/lib/members";
-import { refreshMembers } from "@/app/admin/actions";
+import { isValidGithubLogin, listMemberLogins } from "@/lib/members";
+import { addMember, removeMember } from "@/app/admin/actions";
 
 const inputClass = "rounded-lg border border-zinc-300 bg-transparent px-4 py-2 text-sm outline-none focus:border-zinc-500 dark:border-zinc-700";
 const buttonClass = "rounded-full border border-zinc-300 px-5 py-2 text-sm font-medium transition-colors hover:border-zinc-500 dark:border-zinc-700 dark:hover:border-zinc-500";
@@ -107,7 +107,6 @@ function MembersManager({ user }: { user: User }) {
     try {
       await change();
       setLogins(await listMemberLogins());
-      await refreshMembers(await user.getIdToken());
     } catch {
       setError("Something went wrong. Try again.");
     } finally {
@@ -127,7 +126,7 @@ function MembersManager({ user }: { user: User }) {
       return;
     }
     await mutate(async () => {
-      await addMember(login);
+      await addMember(await user.getIdToken(), login);
       setNewLogin("");
     });
   }
@@ -153,7 +152,7 @@ function MembersManager({ user }: { user: User }) {
               <a href={`https://github.com/${login}`} target="_blank" rel="noopener noreferrer" className="min-w-0 break-words text-sm font-medium hover:underline">
                 @{login}
               </a>
-              <button type="button" disabled={busy} onClick={() => mutate(() => removeMember(login))} className="text-sm text-red-500 hover:underline disabled:opacity-50">
+              <button type="button" disabled={busy} onClick={() => mutate(async () => removeMember(await user.getIdToken(), login))} className="text-sm text-red-500 hover:underline disabled:opacity-50">
                 Remove
               </button>
             </li>

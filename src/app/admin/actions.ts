@@ -1,23 +1,26 @@
 "use server";
 
+import { FieldValue } from "firebase-admin/firestore";
 import { updateTag } from "next/cache";
 import { isHeadAdmin } from "@/lib/admin";
-import { MEMBERS_TAG } from "@/lib/members";
+import { getAdminAuth, getAdminDb } from "@/lib/firebase-admin";
+import { isValidGithubLogin, MEMBERS_TAG } from "@/lib/members";
 
-async function emailFromIdToken(idToken: string): Promise<string | null> {
-  const response = await fetch(`https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=${process.env.NEXT_PUBLIC_FIREBASE_API_KEY}`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ idToken }),
-    cache: "no-store",
-  });
-  if (!response.ok) return null;
-  const data = await response.json();
-  return data.users?.[0]?.email ?? null;
+async function assertHeadAdmin(idToken: string): Promise<void> {
+  const decoded = await getAdminAuth().verifyIdToken(idToken).catch(() => null);
+  if (!decoded || !isHeadAdmin(decoded.email, process.env.HEAD_ADMIN)) throw new Error("Forbidden");
 }
 
-export async function refreshMembers(idToken: string): Promise<void> {
-  const email = await emailFromIdToken(idToken);
-  if (!isHeadAdmin(email, process.env.HEAD_ADMIN)) throw new Error("Forbidden");
+export async function addMember(idToken: string, login: string): Promise<void> {
+  await assertHeadAdmin(idToken);
+  if (!isValidGithubLogin(login)) throw new Error("Invalid GitHub username");
+  await getAdminDb().doc(`members/${login.toLowerCase()}`).create({ login, createdAt: FieldValue.serverTimestamp() });
+  updateTag(MEMBERS_TAG);
+}
+
+export async function removeMember(idToken: string, login: string): Promise<void> {
+  await assertHeadAdmin(idToken);
+  if (!isValidGithubLogin(login)) throw new Error("Invalid GitHub username");
+  await getAdminDb().doc(`members/${login.toLowerCase()}`).delete();
   updateTag(MEMBERS_TAG);
 }

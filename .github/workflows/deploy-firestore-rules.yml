@@ -23,13 +23,6 @@ jobs:
         with:
           node-version: 22
 
-      - name: Inject HEAD_ADMIN into rules
-        run: |
-          if [ -z "$HEAD_ADMIN" ]; then echo "HEAD_ADMIN repository variable is not set" >&2; exit 1; fi
-          sed -i "s|__HEAD_ADMIN__|$(echo "$HEAD_ADMIN" | tr '[:upper:]' '[:lower:]')|g" firestore.rules
-        env:
-          HEAD_ADMIN: ${{ vars.HEAD_ADMIN }}
-
       - run: npx --yes firebase-tools deploy --only firestore --project polsar-studio --non-interactive --token "$FIREBASE_TOKEN"
         env:
           FIREBASE_TOKEN: ${{ secrets.FIREBASE_TOKEN }}

@@ -2,21 +2,9 @@ rules_version = '2';
 
 service cloud.firestore {
   match /databases/{database}/documents {
-    function isHeadAdmin() {
-      return request.auth != null
-        && request.auth.token.email != null
-        && request.auth.token.email.lower() == '__HEAD_ADMIN__';
-    }
-
     match /members/{memberId} {
       allow read: if true;
-      allow create, update: if isHeadAdmin()
-        && request.resource.data.keys().hasOnly(['login', 'createdAt'])
-        && request.resource.data.login is string
-        && request.resource.data.login.matches('^[A-Za-z0-9][A-Za-z0-9-]{0,38}$')
-        && request.resource.data.login.lower() == memberId
-        && request.resource.data.createdAt == request.time;
-      allow delete: if isHeadAdmin();
+      allow write: if false;
     }
 
     match /{document=**} {
