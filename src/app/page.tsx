@@ -1,4 +1,5 @@
 import { Members } from "@/components/members";
+import { Repositories } from "@/components/repositories";
 
 export default function Home() {
   return (
@@ -6,6 +7,7 @@ export default function Home() {
       <h1 className="text-4xl font-semibold tracking-tight">Polsar Studio</h1>
       <p className="text-zinc-500">Coming soon.</p>
       <Members />
+      <Repositories />
     </main>
   );
 }

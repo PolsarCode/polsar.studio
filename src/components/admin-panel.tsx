@@ -1,27 +1,30 @@
 "use client";
 
 import { useEffect, useState, type FormEvent } from "react";
-import { onAuthStateChanged, signInWithEmailAndPassword, signOut, type User } from "firebase/auth";
+import { onAuthStateChanged, signInWithCustomToken, signOut, type User } from "firebase/auth";
 import { getFirebaseAuth } from "@/lib/firebase";
-import { isHeadAdmin } from "@/lib/admin";
 import { isValidGithubLogin, listMemberLogins } from "@/lib/members";
-import { addMember, removeMember } from "@/app/admin/actions";
+import { listRepositories, parseRepository } from "@/lib/repositories";
+import { addMember, addRepository, removeMember, removeRepository, signInHeadAdmin, verifyHeadAdmin } from "@/app/admin/actions";
 
 const inputClass = "rounded-lg border border-zinc-300 bg-transparent px-4 py-2 text-sm outline-none focus:border-zinc-500 dark:border-zinc-700";
 const buttonClass = "rounded-full border border-zinc-300 px-5 py-2 text-sm font-medium transition-colors hover:border-zinc-500 dark:border-zinc-700 dark:hover:border-zinc-500";
 
-export function AdminPanel({ headAdmin }: { headAdmin: string | undefined }) {
+export function AdminPanel() {
   const [user, setUser] = useState<User | null>(null);
+  const [authorized, setAuthorized] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [submitting, setSubmitting] = useState(false);
 
   useEffect(
     () =>
-      onAuthStateChanged(getFirebaseAuth(), (nextUser) => {
+      onAuthStateChanged(getFirebaseAuth(), async (nextUser) => {
+        setLoading(true);
+        const isAuthorized = nextUser ? await verifyHeadAdmin(await nextUser.getIdToken()).catch(() => false) : false;
         setUser(nextUser);
+        setAuthorized(isAuthorized);
         setLoading(false);
       }),
     [],
@@ -32,10 +35,10 @@ export function AdminPanel({ headAdmin }: { headAdmin: string | undefined }) {
     setError(null);
     setSubmitting(true);
     try {
-      await signInWithEmailAndPassword(getFirebaseAuth(), email, password);
+      await signInWithCustomToken(getFirebaseAuth(), await signInHeadAdmin(password));
       setPassword("");
     } catch {
-      setError("Invalid email or password.");
+      setError("Invalid password.");
     } finally {
       setSubmitting(false);
     }
@@ -54,7 +57,6 @@ export function AdminPanel({ headAdmin }: { headAdmin: string | undefined }) {
       <main className="flex flex-1 flex-col items-center justify-center gap-4 p-8 text-center">
         <h1 className="text-3xl font-semibold tracking-tight">Admin</h1>
         <form onSubmit={handleSignIn} className="flex w-full max-w-xs flex-col gap-3">
-          <input type="email" autoComplete="email" required placeholder="Email" value={email} onChange={(event) => setEmail(event.target.value)} className={inputClass} />
           <input type="password" autoComplete="current-password" required placeholder="Password" value={password} onChange={(event) => setPassword(event.target.value)} className={inputClass} />
           <button type="submit" disabled={submitting} className={`${buttonClass} disabled:opacity-50`}>
             {submitting ? "Signing in…" : "Sign in"}
@@ -65,11 +67,11 @@ export function AdminPanel({ headAdmin }: { headAdmin: string | undefined }) {
     );
   }
 
-  if (!isHeadAdmin(user.email, headAdmin)) {
+  if (!authorized) {
     return (
       <main className="flex flex-1 flex-col items-center justify-center gap-4 p-8 text-center">
         <h1 className="text-3xl font-semibold tracking-tight">Not authorized</h1>
-        <p className="text-zinc-500">{user.email} does not have admin access.</p>
+        <p className="text-zinc-500">This account does not have admin access.</p>
         <button type="button" onClick={handleSignOut} className={buttonClass}>
           Sign out
         </button>
@@ -79,11 +81,9 @@ export function AdminPanel({ headAdmin }: { headAdmin: string | undefined }) {
 
   return (
     <main className="flex flex-1 flex-col items-center justify-center gap-8 p-8 text-center">
-      <div className="flex flex-col items-center gap-2">
-        <h1 className="text-3xl font-semibold tracking-tight">Admin</h1>
-        <p className="text-zinc-500">Signed in as {user.email}</p>
-      </div>
-      <MembersManager user={user} />
+      <h1 className="text-3xl font-semibold tracking-tight">Admin</h1>
+      <ListManager user={user} title="Members" placeholder="GitHub username" emptyText="No members yet." load={listMemberLogins} parse={parseMember} invalidText="Enter a valid GitHub username." format={formatMember} add={addMember} remove={removeMember} />
+      <ListManager user={user} title="Repositories" placeholder="owner/repository" emptyText="No repositories yet." load={listRepositories} parse={parseRepository} invalidText="Enter a repository like BosEriko/life." format={formatRepository} add={addRepository} remove={removeRepository} />
       <button type="button" onClick={handleSignOut} className={buttonClass}>
         Sign out
       </button>
@@ -91,22 +91,35 @@ export function AdminPanel({ headAdmin }: { headAdmin: string | undefined }) {
   );
 }
 
-function MembersManager({ user }: { user: User }) {
-  const [logins, setLogins] = useState<string[] | null>(null);
-  const [newLogin, setNewLogin] = useState("");
+type ListManagerProps = {
+  user: User;
+  title: string;
+  placeholder: string;
+  emptyText: string;
+  load: () => Promise<string[]>;
+  parse: (input: string) => string | null;
+  invalidText: string;
+  format: (item: string) => string;
+  add: (idToken: string, item: string) => Promise<void>;
+  remove: (idToken: string, item: string) => Promise<void>;
+};
+
+function ListManager({ user, title, placeholder, emptyText, load, parse, invalidText, format, add, remove }: ListManagerProps) {
+  const [items, setItems] = useState<string[] | null>(null);
+  const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    listMemberLogins().then(setLogins, () => setError("Could not load members."));
-  }, []);
+    load().then(setItems, () => setError(`Could not load ${title.toLowerCase()}.`));
+  }, [load, title]);
 
   async function mutate(change: () => Promise<void>) {
     setError(null);
     setBusy(true);
     try {
       await change();
-      setLogins(await listMemberLogins());
+      setItems(await load());
     } catch {
       setError("Something went wrong. Try again.");
     } finally {
@@ -116,43 +129,43 @@ function MembersManager({ user }: { user: User }) {
 
   async function handleAdd(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const login = newLogin.trim().replace(/^@/, "");
-    if (!isValidGithubLogin(login)) {
-      setError("Enter a valid GitHub username.");
+    const item = parse(input);
+    if (!item) {
+      setError(invalidText);
       return;
     }
-    if (logins?.some((existing) => existing.toLowerCase() === login.toLowerCase())) {
-      setError(`@${login} is already a member.`);
+    if (items?.some((existing) => existing.toLowerCase() === item.toLowerCase())) {
+      setError(`${format(item)} is already added.`);
       return;
     }
     await mutate(async () => {
-      await addMember(await user.getIdToken(), login);
-      setNewLogin("");
+      await add(await user.getIdToken(), item);
+      setInput("");
     });
   }
 
   return (
     <section className="flex w-full max-w-sm flex-col gap-4 text-left">
-      <h2 className="text-sm font-semibold uppercase tracking-widest text-zinc-500">Members</h2>
+      <h2 className="text-sm font-semibold uppercase tracking-widest text-zinc-500">{title}</h2>
       <form onSubmit={handleAdd} className="flex gap-2">
-        <input required placeholder="GitHub username" value={newLogin} onChange={(event) => setNewLogin(event.target.value)} className={`${inputClass} min-w-0 flex-1`} />
+        <input required placeholder={placeholder} value={input} onChange={(event) => setInput(event.target.value)} className={`${inputClass} min-w-0 flex-1`} />
         <button type="submit" disabled={busy} className={`${buttonClass} disabled:opacity-50`}>
           Add
         </button>
       </form>
       {error && <p className="text-sm text-red-500">{error}</p>}
-      {logins === null ? (
+      {items === null ? (
         <p className="text-sm text-zinc-500">Loading…</p>
-      ) : logins.length === 0 ? (
-        <p className="text-sm text-zinc-500">No members yet.</p>
+      ) : items.length === 0 ? (
+        <p className="text-sm text-zinc-500">{emptyText}</p>
       ) : (
         <ul className="flex flex-col divide-y divide-zinc-200 rounded-2xl border border-zinc-200 dark:divide-zinc-800 dark:border-zinc-800">
-          {logins.map((login) => (
-            <li key={login} className="flex items-center justify-between gap-4 px-4 py-3">
-              <a href={`https://github.com/${login}`} target="_blank" rel="noopener noreferrer" className="min-w-0 break-words text-sm font-medium hover:underline">
-                @{login}
+          {items.map((item) => (
+            <li key={item} className="flex items-center justify-between gap-4 px-4 py-3">
+              <a href={`https://github.com/${item}`} target="_blank" rel="noopener noreferrer" className="min-w-0 break-words text-sm font-medium hover:underline">
+                {format(item)}
               </a>
-              <button type="button" disabled={busy} onClick={() => mutate(async () => removeMember(await user.getIdToken(), login))} className="text-sm text-red-500 hover:underline disabled:opacity-50">
+              <button type="button" disabled={busy} onClick={() => mutate(async () => remove(await user.getIdToken(), item))} className="text-sm text-red-500 hover:underline disabled:opacity-50">
                 Remove
               </button>
             </li>
@@ -161,4 +174,17 @@ function MembersManager({ user }: { user: User }) {
       )}
     </section>
   );
+}
+
+function parseMember(input: string): string | null {
+  const login = input.trim().replace(/^@/, "");
+  return isValidGithubLogin(login) ? login : null;
+}
+
+function formatMember(login: string): string {
+  return `@${login}`;
+}
+
+function formatRepository(fullName: string): string {
+  return fullName;
 }

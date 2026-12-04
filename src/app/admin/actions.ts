@@ -5,10 +5,32 @@ import { updateTag } from "next/cache";
 import { isHeadAdmin } from "@/lib/admin";
 import { getAdminAuth, getAdminDb } from "@/lib/firebase-admin";
 import { isValidGithubLogin, MEMBERS_TAG } from "@/lib/members";
+import { parseRepository, repositoryDocId, REPOSITORIES_TAG } from "@/lib/repositories";
 
 async function assertHeadAdmin(idToken: string): Promise<void> {
   const decoded = await getAdminAuth().verifyIdToken(idToken).catch(() => null);
   if (!decoded || !isHeadAdmin(decoded.email, process.env.HEAD_ADMIN)) throw new Error("Forbidden");
+}
+
+export async function signInHeadAdmin(password: string): Promise<string> {
+  const email = process.env.HEAD_ADMIN?.trim();
+  if (!email || typeof password !== "string" || !password) throw new Error("Invalid password");
+  const response = await fetch(`https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=${process.env.NEXT_PUBLIC_FIREBASE_API_KEY}`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ email, password, returnSecureToken: false }),
+    cache: "no-store",
+  });
+  if (!response.ok) throw new Error("Invalid password");
+  const { localId } = await response.json();
+  return getAdminAuth().createCustomToken(localId);
+}
+
+export async function verifyHeadAdmin(idToken: string): Promise<boolean> {
+  return assertHeadAdmin(idToken).then(
+    () => true,
+    () => false,
+  );
 }
 
 export async function addMember(idToken: string, login: string): Promise<void> {
@@ -23,4 +45,20 @@ export async function removeMember(idToken: string, login: string): Promise<void
   if (!isValidGithubLogin(login)) throw new Error("Invalid GitHub username");
   await getAdminDb().doc(`members/${login.toLowerCase()}`).delete();
   updateTag(MEMBERS_TAG);
+}
+
+export async function addRepository(idToken: string, input: string): Promise<void> {
+  await assertHeadAdmin(idToken);
+  const fullName = parseRepository(input);
+  if (!fullName) throw new Error("Invalid repository");
+  await getAdminDb().doc(`repositories/${repositoryDocId(fullName)}`).create({ fullName, createdAt: FieldValue.serverTimestamp() });
+  updateTag(REPOSITORIES_TAG);
+}
+
+export async function removeRepository(idToken: string, input: string): Promise<void> {
+  await assertHeadAdmin(idToken);
+  const fullName = parseRepository(input);
+  if (!fullName) throw new Error("Invalid repository");
+  await getAdminDb().doc(`repositories/${repositoryDocId(fullName)}`).delete();
+  updateTag(REPOSITORIES_TAG);
 }
