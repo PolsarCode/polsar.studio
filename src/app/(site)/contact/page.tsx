@@ -1,9 +1,14 @@
 import type { Metadata } from "next";
 import { ContactForm } from "@/components/contact-form";
 
+const title = "Contact · Polsar Studio";
+const description = "Tell Polsar Studio about your AI project.";
+
 export const metadata: Metadata = {
-  title: "Contact · Polsar Studio",
-  description: "Tell Polsar Studio about your AI project.",
+  title,
+  description,
+  openGraph: { type: "website", siteName: "Polsar Studio", title, description, url: "/contact" },
+  twitter: { card: "summary_large_image", title, description },
 };
 
 const NEXT_STEPS = [

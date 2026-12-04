@@ -13,9 +13,24 @@ const geistMono = Geist_Mono({
   subsets: ["latin"],
 });
 
+const description = "Polsar Studio is an AI product studio. We design, build and run AI products, agents and automations that hold up in production.";
+
 export const metadata: Metadata = {
+  metadataBase: new URL("https://polsar.studio"),
   title: "Polsar Studio",
-  description: "Polsar Studio is an AI product studio. We design, build and run AI products, agents and automations that hold up in production.",
+  description,
+  openGraph: {
+    type: "website",
+    siteName: "Polsar Studio",
+    title: "Polsar Studio",
+    description,
+    url: "/",
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "Polsar Studio",
+    description,
+  },
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {

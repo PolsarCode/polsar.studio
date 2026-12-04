@@ -7,9 +7,8 @@ export function SiteHeader() {
   return (
     <header className="sticky top-0 z-40 border-b border-zinc-200/80 bg-white/80 backdrop-blur dark:border-zinc-800/80 dark:bg-zinc-950/80">
       <div className="mx-auto grid h-16 max-w-6xl grid-cols-[1fr_auto_1fr] items-center gap-4 px-6">
-        <Link href="/" className="flex items-center gap-2.5 justify-self-start font-semibold tracking-tight">
+        <Link href="/" className="flex items-center justify-self-start">
           <Logo className="h-7 w-auto text-[#101F36] dark:text-white" />
-          <span className="hidden sm:inline">Polsar Studio</span>
         </Link>
         <nav aria-label="Main" className="flex items-center gap-1">
           {SITE_MENU.map(({ href, label }) => (
