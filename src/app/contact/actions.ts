@@ -1,8 +1,9 @@
 "use server";
 
+import { createHash } from "node:crypto";
 import { FieldValue } from "firebase-admin/firestore";
 import { headers } from "next/headers";
-import { escapeMarkdown, postToWebhook } from "@/lib/discord";
+import { escapeMarkdown, postToWebhook, webhookName } from "@/lib/discord";
 import { getAdminDb } from "@/lib/firebase-admin";
 import { takeRateLimit } from "@/lib/rate-limit";
 import { getDiscordWebhookUrl } from "@/lib/settings";
@@ -17,6 +18,11 @@ const MIN_FILL_MS = 3000;
 const MAX_LINKS = 2;
 const RATE_LIMIT = { limit: 3, windowMs: 60 * 60 * 1000 };
 const LINK_PATTERN = /https?:\/\/|www\./gi;
+
+function gravatarUrl(email: string, name: string): string {
+  const hash = createHash("sha256").update(email.trim().toLowerCase()).digest("hex");
+  return `https://gravatar.com/avatar/${hash}?s=256&d=initials&name=${encodeURIComponent(name)}`;
+}
 
 async function clientIp(): Promise<string | null> {
   const headerList = await headers();
@@ -67,6 +73,8 @@ export async function submitContact(_previous: ContactState, formData: FormData)
   if (webhookUrl) {
     try {
       await postToWebhook(webhookUrl, {
+        username: webhookName(email, webhookName(name, "Polsar Studio")),
+        avatar_url: gravatarUrl(email, name),
         allowed_mentions: { parse: [] },
         embeds: [
           {

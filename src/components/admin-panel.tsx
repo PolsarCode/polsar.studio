@@ -1,6 +1,8 @@
 "use client";
 
-import { useEffect, useState, type FormEvent } from "react";
+import Image from "next/image";
+import Link from "next/link";
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { onAuthStateChanged, signInWithCustomToken, signOut, type User } from "firebase/auth";
 import { getFirebaseAuth } from "@/lib/firebase";
 import { isValidGithubLogin, listMemberLogins } from "@/lib/members";
@@ -8,16 +10,78 @@ import { listRepositories, parseRepository } from "@/lib/repositories";
 import { isValidDiscordWebhookUrl } from "@/lib/discord";
 import { addMember, addRepository, deleteContactMessage, hasDiscordWebhook, listContactMessages, removeMember, removeRepository, saveDiscordWebhook, signInHeadAdmin, verifyHeadAdmin, type ContactMessage } from "@/app/admin/actions";
 
-const inputClass = "rounded-lg border border-zinc-300 bg-transparent px-4 py-2 text-sm outline-none focus:border-zinc-500 dark:border-zinc-700";
-const buttonClass = "rounded-full border border-zinc-300 px-5 py-2 text-sm font-medium transition-colors hover:border-zinc-500 dark:border-zinc-700 dark:hover:border-zinc-500";
+const inputClass = "h-9 rounded-md border border-zinc-300 bg-white px-3 text-sm outline-none transition-colors placeholder:text-zinc-400 focus:border-zinc-900 focus:ring-2 focus:ring-zinc-900/10 dark:border-zinc-700 dark:bg-zinc-950 dark:focus:border-zinc-300 dark:focus:ring-zinc-100/10";
+const primaryButtonClass = "inline-flex h-9 items-center justify-center rounded-md bg-zinc-900 px-4 text-sm font-medium text-white transition-colors hover:bg-zinc-700 disabled:opacity-50 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-zinc-300";
+const secondaryButtonClass = "inline-flex h-9 items-center justify-center rounded-md border border-zinc-300 px-4 text-sm font-medium transition-colors hover:bg-zinc-100 disabled:opacity-50 dark:border-zinc-700 dark:hover:bg-zinc-800";
+const dangerLinkClass = "rounded-md px-2 py-1 text-sm font-medium text-red-600 transition-colors hover:bg-red-50 disabled:opacity-50 dark:text-red-400 dark:hover:bg-red-950";
 
 type Tab = "members" | "repositories" | "contact";
 
-const TABS: { id: Tab; label: string }[] = [
-  { id: "members", label: "Members" },
-  { id: "repositories", label: "Repositories" },
-  { id: "contact", label: "Contact" },
+const TABS: { id: Tab; label: string; description: string; icon: ReactNode }[] = [
+  {
+    id: "members",
+    label: "Members",
+    description: "GitHub accounts shown in the Members section of the home page.",
+    icon: <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8Zm13 10v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75" />,
+  },
+  {
+    id: "repositories",
+    label: "Repositories",
+    description: "GitHub repositories shown in the Repositories section of the home page.",
+    icon: <path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20" />,
+  },
+  {
+    id: "contact",
+    label: "Contact",
+    description: "Messages sent through the contact page, and where they're forwarded.",
+    icon: <path d="M4 4h16a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2Zm18 2-10 7L2 6" />,
+  },
 ];
+
+function Icon({ children }: { children: ReactNode }) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className="size-4 shrink-0">
+      {children}
+    </svg>
+  );
+}
+
+function Card({ title, description, action, children }: { title: string; description?: string; action?: ReactNode; children: ReactNode }) {
+  return (
+    <section className="rounded-xl border border-zinc-200 bg-white shadow-sm dark:border-zinc-800 dark:bg-zinc-900">
+      <header className="flex flex-wrap items-start justify-between gap-3 border-b border-zinc-200 px-5 py-4 dark:border-zinc-800">
+        <div className="min-w-0">
+          <h2 className="font-semibold">{title}</h2>
+          {description && <p className="mt-0.5 text-sm text-zinc-500">{description}</p>}
+        </div>
+        {action}
+      </header>
+      {children}
+    </section>
+  );
+}
+
+function Badge({ tone = "neutral", children }: { tone?: "neutral" | "success" | "warning" | "danger"; children: ReactNode }) {
+  const tones = {
+    neutral: "bg-zinc-100 text-zinc-700 dark:bg-zinc-800 dark:text-zinc-300",
+    success: "bg-emerald-50 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300",
+    warning: "bg-amber-50 text-amber-700 dark:bg-amber-950 dark:text-amber-300",
+    danger: "bg-red-50 text-red-700 dark:bg-red-950 dark:text-red-300",
+  };
+  return <span className={`inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium ${tones[tone]}`}>{children}</span>;
+}
+
+function EmptyRow({ children }: { children: ReactNode }) {
+  return <p className="px-5 py-10 text-center text-sm text-zinc-500">{children}</p>;
+}
+
+function ErrorText({ children }: { children: ReactNode }) {
+  return <p className="px-5 pt-3 text-sm text-red-600 dark:text-red-400">{children}</p>;
+}
+
+function CenteredScreen({ children }: { children: ReactNode }) {
+  return <main className="flex flex-1 items-center justify-center bg-zinc-50 p-6 dark:bg-zinc-950">{children}</main>;
+}
 
 export function AdminPanel() {
   const [user, setUser] = useState<User | null>(null);
@@ -59,62 +123,104 @@ export function AdminPanel() {
   }
 
   if (loading) {
-    return <main className="flex flex-1 items-center justify-center p-8 text-zinc-500">Loading…</main>;
+    return (
+      <CenteredScreen>
+        <div className="size-6 animate-spin rounded-full border-2 border-zinc-300 border-t-zinc-900 dark:border-zinc-700 dark:border-t-zinc-100" aria-label="Loading" />
+      </CenteredScreen>
+    );
   }
 
   if (!user) {
     return (
-      <main className="flex flex-1 flex-col items-center justify-center gap-4 p-8 text-center">
-        <h1 className="text-3xl font-semibold tracking-tight">Admin</h1>
-        <form onSubmit={handleSignIn} className="flex w-full max-w-xs flex-col gap-3">
-          <input type="password" autoComplete="current-password" required placeholder="Password" value={password} onChange={(event) => setPassword(event.target.value)} className={inputClass} />
-          <button type="submit" disabled={submitting} className={`${buttonClass} disabled:opacity-50`}>
+      <CenteredScreen>
+        <form onSubmit={handleSignIn} className="flex w-full max-w-sm flex-col gap-5 rounded-xl border border-zinc-200 bg-white p-8 shadow-sm dark:border-zinc-800 dark:bg-zinc-900">
+          <div>
+            <p className="text-sm font-medium text-zinc-500">Polsar Studio</p>
+            <h1 className="mt-1 text-2xl font-semibold tracking-tight">Admin sign in</h1>
+          </div>
+          <label className="flex flex-col gap-1.5 text-sm font-medium">
+            Password
+            <input type="password" autoComplete="current-password" required autoFocus value={password} onChange={(event) => setPassword(event.target.value)} className={inputClass} />
+          </label>
+          {error && <p className="text-sm text-red-600 dark:text-red-400">{error}</p>}
+          <button type="submit" disabled={submitting} className={primaryButtonClass}>
             {submitting ? "Signing in…" : "Sign in"}
           </button>
         </form>
-        {error && <p className="text-sm text-red-500">{error}</p>}
-      </main>
+      </CenteredScreen>
     );
   }
 
   if (!authorized) {
     return (
-      <main className="flex flex-1 flex-col items-center justify-center gap-4 p-8 text-center">
-        <h1 className="text-3xl font-semibold tracking-tight">Not authorized</h1>
-        <p className="text-zinc-500">This account does not have admin access.</p>
-        <button type="button" onClick={handleSignOut} className={buttonClass}>
-          Sign out
-        </button>
-      </main>
+      <CenteredScreen>
+        <div className="flex w-full max-w-sm flex-col gap-4 rounded-xl border border-zinc-200 bg-white p-8 text-center shadow-sm dark:border-zinc-800 dark:bg-zinc-900">
+          <h1 className="text-xl font-semibold tracking-tight">Not authorized</h1>
+          <p className="text-sm text-zinc-500">This account does not have admin access.</p>
+          <button type="button" onClick={handleSignOut} className={secondaryButtonClass}>
+            Sign out
+          </button>
+        </div>
+      </CenteredScreen>
     );
   }
 
+  const current = TABS.find(({ id }) => id === tab) ?? TABS[0];
+
   return (
-    <main className="flex flex-1 flex-col items-center justify-center gap-8 p-8 text-center">
-      <h1 className="text-3xl font-semibold tracking-tight">Admin</h1>
-      <div role="tablist" className="flex gap-1 rounded-full border border-zinc-200 p-1 dark:border-zinc-800">
-        {TABS.map(({ id, label }) => (
-          <button key={id} type="button" role="tab" aria-selected={tab === id} onClick={() => setTab(id)} className={`rounded-full px-4 py-1.5 text-sm font-medium transition-colors ${tab === id ? "bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-900" : "text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-100"}`}>
-            {label}
+    <div className="flex flex-1 flex-col bg-zinc-50 md:flex-row dark:bg-zinc-950">
+      <aside className="flex shrink-0 flex-col border-b border-zinc-200 bg-white md:sticky md:top-0 md:h-dvh md:w-60 md:border-r md:border-b-0 dark:border-zinc-800 dark:bg-zinc-900">
+        <div className="flex items-center justify-between gap-3 px-5 py-4 md:py-5">
+          <div>
+            <p className="font-semibold tracking-tight">Polsar Studio</p>
+            <p className="text-xs text-zinc-500">Admin</p>
+          </div>
+          <button type="button" onClick={handleSignOut} className="text-sm text-zinc-500 hover:text-zinc-900 md:hidden dark:hover:text-zinc-100">
+            Sign out
           </button>
-        ))}
-      </div>
-      {tab === "members" && (
-        <ListManager key="members" user={user} title="Members" placeholder="GitHub username" emptyText="No members yet." load={listMemberLogins} parse={parseMember} invalidText="Enter a valid GitHub username." format={formatMember} add={addMember} remove={removeMember} />
-      )}
-      {tab === "repositories" && (
-        <ListManager key="repositories" user={user} title="Repositories" placeholder="owner/repository" emptyText="No repositories yet." load={listRepositories} parse={parseRepository} invalidText="Enter a repository like BosEriko/life." format={formatRepository} add={addRepository} remove={removeRepository} />
-      )}
-      {tab === "contact" && (
-        <>
-          <ContactMessages user={user} />
-          <ContactSettings user={user} />
-        </>
-      )}
-      <button type="button" onClick={handleSignOut} className={buttonClass}>
-        Sign out
-      </button>
-    </main>
+        </div>
+        <nav aria-label="Admin sections" className="flex gap-1 overflow-x-auto px-3 pb-3 md:flex-1 md:flex-col md:pb-0">
+          {TABS.map(({ id, label, icon }) => (
+            <button key={id} type="button" aria-current={tab === id ? "page" : undefined} onClick={() => setTab(id)} className={`flex items-center gap-2.5 rounded-md px-3 py-2 text-sm font-medium whitespace-nowrap transition-colors ${tab === id ? "bg-zinc-100 text-zinc-900 dark:bg-zinc-800 dark:text-zinc-100" : "text-zinc-600 hover:bg-zinc-50 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-800/50 dark:hover:text-zinc-100"}`}>
+              <Icon>{icon}</Icon>
+              {label}
+            </button>
+          ))}
+        </nav>
+        <div className="hidden flex-col gap-1 border-t border-zinc-200 p-3 md:flex dark:border-zinc-800">
+          <Link href="/" className="flex items-center gap-2.5 rounded-md px-3 py-2 text-sm font-medium text-zinc-600 transition-colors hover:bg-zinc-50 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-800/50 dark:hover:text-zinc-100">
+            <Icon>
+              <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6m4-3h6v6m-11 5L21 3" />
+            </Icon>
+            View site
+          </Link>
+          <button type="button" onClick={handleSignOut} className="flex items-center gap-2.5 rounded-md px-3 py-2 text-left text-sm font-medium text-zinc-600 transition-colors hover:bg-zinc-50 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-800/50 dark:hover:text-zinc-100">
+            <Icon>
+              <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4m7 14 5-5-5-5m5 5H9" />
+            </Icon>
+            Sign out
+          </button>
+        </div>
+      </aside>
+      <main className="min-w-0 flex-1 px-5 py-8 md:px-10">
+        <div className="mx-auto flex max-w-4xl flex-col gap-6">
+          <header className="flex flex-wrap items-start justify-between gap-4">
+            <div className="min-w-0">
+              <h1 className="text-2xl font-semibold tracking-tight">{current.label}</h1>
+              <p className="mt-1 text-sm text-zinc-500">{current.description}</p>
+            </div>
+            {tab === "contact" && <WebhookSettings user={user} />}
+          </header>
+          {tab === "members" && (
+            <ListManager key="members" user={user} title="Members" placeholder="GitHub username" emptyText="No members yet." load={listMemberLogins} parse={parseMember} invalidText="Enter a valid GitHub username." format={formatMember} avatarLogin={memberAvatarLogin} add={addMember} remove={removeMember} />
+          )}
+          {tab === "repositories" && (
+            <ListManager key="repositories" user={user} title="Repositories" placeholder="owner/repository" emptyText="No repositories yet." load={listRepositories} parse={parseRepository} invalidText="Enter a repository like BosEriko/life." format={formatRepository} avatarLogin={repositoryAvatarLogin} add={addRepository} remove={removeRepository} />
+          )}
+          {tab === "contact" && <ContactMessages user={user} />}
+        </div>
+      </main>
+    </div>
   );
 }
 
@@ -127,11 +233,12 @@ type ListManagerProps = {
   parse: (input: string) => string | null;
   invalidText: string;
   format: (item: string) => string;
+  avatarLogin: (item: string) => string;
   add: (idToken: string, item: string) => Promise<void>;
   remove: (idToken: string, item: string) => Promise<void>;
 };
 
-function ListManager({ user, title, placeholder, emptyText, load, parse, invalidText, format, add, remove }: ListManagerProps) {
+function ListManager({ user, title, placeholder, emptyText, load, parse, invalidText, format, avatarLogin, add, remove }: ListManagerProps) {
   const [items, setItems] = useState<string[] | null>(null);
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
@@ -172,38 +279,48 @@ function ListManager({ user, title, placeholder, emptyText, load, parse, invalid
   }
 
   return (
-    <section className="flex w-full max-w-sm flex-col gap-4 text-left">
-      <h2 className="text-sm font-semibold uppercase tracking-widest text-zinc-500">{title}</h2>
-      <form onSubmit={handleAdd} className="flex gap-2">
-        <input required placeholder={placeholder} value={input} onChange={(event) => setInput(event.target.value)} className={`${inputClass} min-w-0 flex-1`} />
-        <button type="submit" disabled={busy} className={`${buttonClass} disabled:opacity-50`}>
-          Add
-        </button>
-      </form>
-      {error && <p className="text-sm text-red-500">{error}</p>}
+    <Card
+      title={`All ${title.toLowerCase()}`}
+      description={items ? `${items.length} total` : undefined}
+      action={
+        <form onSubmit={handleAdd} className="flex w-full gap-2 sm:w-auto">
+          <input required placeholder={placeholder} value={input} onChange={(event) => setInput(event.target.value)} className={`${inputClass} min-w-0 flex-1 sm:w-56`} />
+          <button type="submit" disabled={busy} className={primaryButtonClass}>
+            Add
+          </button>
+        </form>
+      }
+    >
+      {error && <ErrorText>{error}</ErrorText>}
       {items === null ? (
-        <p className="text-sm text-zinc-500">Loading…</p>
+        !error && <EmptyRow>Loading…</EmptyRow>
       ) : items.length === 0 ? (
-        <p className="text-sm text-zinc-500">{emptyText}</p>
+        <EmptyRow>{emptyText}</EmptyRow>
       ) : (
-        <ul className="flex flex-col divide-y divide-zinc-200 rounded-2xl border border-zinc-200 dark:divide-zinc-800 dark:border-zinc-800">
+        <ul className="divide-y divide-zinc-200 dark:divide-zinc-800">
           {items.map((item) => (
-            <li key={item} className="flex items-center justify-between gap-4 px-4 py-3">
-              <a href={`https://github.com/${item}`} target="_blank" rel="noopener noreferrer" className="min-w-0 break-words text-sm font-medium hover:underline">
-                {format(item)}
+            <li key={item} className="flex items-center justify-between gap-4 px-5 py-3">
+              <a href={`https://github.com/${item}`} target="_blank" rel="noopener noreferrer" className="flex min-w-0 items-center gap-3 text-sm font-medium hover:underline">
+                <Image src={`https://avatars.githubusercontent.com/${avatarLogin(item)}?s=64`} alt="" width={32} height={32} className="size-8 shrink-0 rounded-full bg-zinc-100 dark:bg-zinc-800" />
+                <span className="min-w-0 break-words">{format(item)}</span>
               </a>
-              <button type="button" disabled={busy} onClick={() => mutate(async () => remove(await user.getIdToken(), item))} className="text-sm text-red-500 hover:underline disabled:opacity-50">
+              <button type="button" disabled={busy} onClick={() => mutate(async () => remove(await user.getIdToken(), item))} className={dangerLinkClass}>
                 Remove
               </button>
             </li>
           ))}
         </ul>
       )}
-    </section>
+    </Card>
   );
 }
 
-const DISCORD_STATUS: Record<string, string> = { sent: "Sent to Discord", failed: "Discord failed", skipped: "Not sent to Discord", pending: "Sending to Discord" };
+const DISCORD_STATUS: Record<string, { label: string; tone: "neutral" | "success" | "warning" | "danger" }> = {
+  sent: { label: "Sent to Discord", tone: "success" },
+  failed: { label: "Discord failed", tone: "danger" },
+  skipped: { label: "Not sent to Discord", tone: "neutral" },
+  pending: { label: "Sending to Discord", tone: "warning" },
+};
 
 function ContactMessages({ user }: { user: User }) {
   const [messages, setMessages] = useState<ContactMessage[] | null>(null);
@@ -231,42 +348,47 @@ function ContactMessages({ user }: { user: User }) {
   }
 
   return (
-    <section className="flex w-full max-w-2xl flex-col gap-4 text-left">
-      <h2 className="text-sm font-semibold uppercase tracking-widest text-zinc-500">Messages</h2>
-      {error && <p className="text-sm text-red-500">{error}</p>}
+    <Card title="Messages" description={messages ? `${messages.length} total` : undefined}>
+      {error && <ErrorText>{error}</ErrorText>}
       {messages === null ? (
-        !error && <p className="text-sm text-zinc-500">Loading…</p>
+        !error && <EmptyRow>Loading…</EmptyRow>
       ) : messages.length === 0 ? (
-        <p className="text-sm text-zinc-500">No messages yet.</p>
+        <EmptyRow>No messages yet.</EmptyRow>
       ) : (
-        <ul className="flex flex-col gap-3">
-          {messages.map((message) => (
-            <li key={message.id} className="flex flex-col gap-2 rounded-2xl border border-zinc-200 p-4 dark:border-zinc-800">
-              <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-                <p className="min-w-0 break-words text-sm">
-                  <span className="font-semibold">{message.name}</span>{" "}
-                  <a href={`mailto:${message.email}`} className="text-zinc-500 hover:underline">
-                    {message.email}
-                  </a>
-                </p>
-                <p className="text-xs text-zinc-500">{message.createdAt ? new Date(message.createdAt).toLocaleString() : ""}</p>
-              </div>
-              <p className="whitespace-pre-wrap break-words text-sm text-zinc-700 dark:text-zinc-300">{message.message}</p>
-              <div className="flex items-center justify-between gap-4 text-xs text-zinc-500">
-                <span>{DISCORD_STATUS[message.discord] ?? ""}</span>
-                <button type="button" disabled={busy} onClick={() => handleDelete(message.id)} className="text-sm text-red-500 hover:underline disabled:opacity-50">
-                  Delete
-                </button>
-              </div>
-            </li>
-          ))}
+        <ul className="divide-y divide-zinc-200 dark:divide-zinc-800">
+          {messages.map((message) => {
+            const status = DISCORD_STATUS[message.discord];
+            return (
+              <li key={message.id} className="flex flex-col gap-2 px-5 py-4">
+                <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
+                  <p className="min-w-0 break-words text-sm">
+                    <span className="font-semibold">{message.name}</span>{" "}
+                    <a href={`mailto:${message.email}`} className="text-zinc-500 hover:underline">
+                      {message.email}
+                    </a>
+                  </p>
+                  <time className="text-xs text-zinc-500" dateTime={message.createdAt ?? undefined}>
+                    {message.createdAt ? new Date(message.createdAt).toLocaleString() : ""}
+                  </time>
+                </div>
+                <p className="whitespace-pre-wrap break-words text-sm text-zinc-700 dark:text-zinc-300">{message.message}</p>
+                <div className="flex items-center justify-between gap-4">
+                  {status ? <Badge tone={status.tone}>{status.label}</Badge> : <span />}
+                  <button type="button" disabled={busy} onClick={() => handleDelete(message.id)} className={dangerLinkClass}>
+                    Delete
+                  </button>
+                </div>
+              </li>
+            );
+          })}
         </ul>
       )}
-    </section>
+    </Card>
   );
 }
 
-function ContactSettings({ user }: { user: User }) {
+function WebhookSettings({ user }: { user: User }) {
+  const dialog = useRef<HTMLDialogElement>(null);
   const [configured, setConfigured] = useState<boolean | null>(null);
   const [url, setUrl] = useState("");
   const [busy, setBusy] = useState(false);
@@ -276,8 +398,18 @@ function ContactSettings({ user }: { user: User }) {
     user
       .getIdToken()
       .then(hasDiscordWebhook)
-      .then(setConfigured, () => setError("Could not load contact settings."));
+      .then(setConfigured, () => setError("Could not load the webhook status."));
   }, [user]);
+
+  function open() {
+    setError(null);
+    setUrl("");
+    dialog.current?.showModal();
+  }
+
+  function close() {
+    dialog.current?.close();
+  }
 
   async function save(nextUrl: string | null) {
     setError(null);
@@ -286,6 +418,7 @@ function ContactSettings({ user }: { user: User }) {
       await saveDiscordWebhook(await user.getIdToken(), nextUrl);
       setConfigured(nextUrl !== null);
       setUrl("");
+      close();
     } catch {
       setError("Something went wrong. Check the URL and try again.");
     } finally {
@@ -303,24 +436,61 @@ function ContactSettings({ user }: { user: User }) {
   }
 
   return (
-    <section className="flex w-full max-w-sm flex-col gap-4 text-left">
-      <h2 className="text-sm font-semibold uppercase tracking-widest text-zinc-500">Discord webhook</h2>
-      <p className="text-sm text-zinc-500">
-        {configured === null ? "Loading…" : configured ? "A webhook is set. Contact messages are posted to Discord." : "No webhook set. Contact messages are only saved to Firestore."}
-      </p>
-      <form onSubmit={handleSave} className="flex gap-2">
-        <input type="url" required autoComplete="off" placeholder={configured ? "Replace webhook URL" : "Webhook URL"} value={url} onChange={(event) => setUrl(event.target.value)} className={`${inputClass} min-w-0 flex-1`} />
-        <button type="submit" disabled={busy} className={`${buttonClass} disabled:opacity-50`}>
-          Save
-        </button>
-      </form>
-      {configured && (
-        <button type="button" disabled={busy} onClick={() => save(null)} className="self-start text-sm text-red-500 hover:underline disabled:opacity-50">
-          Remove webhook
-        </button>
-      )}
-      {error && <p className="text-sm text-red-500">{error}</p>}
-    </section>
+    <>
+      <button type="button" onClick={open} className={`${secondaryButtonClass} gap-2 bg-white dark:bg-zinc-900`}>
+        Discord webhook
+        {configured && (
+          <>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className="size-4 text-emerald-600 dark:text-emerald-400">
+              <path d="M20 6 9 17l-5-5" />
+            </svg>
+            <span className="sr-only">(connected)</span>
+          </>
+        )}
+      </button>
+      <dialog
+        ref={dialog}
+        aria-labelledby="webhook-dialog-title"
+        onClick={(event) => {
+          if (event.target === event.currentTarget) close();
+        }}
+        className="m-auto w-[calc(100%-2rem)] max-w-md rounded-xl border border-zinc-200 bg-white p-0 text-zinc-900 shadow-xl backdrop:bg-zinc-950/50 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-100"
+      >
+        <form onSubmit={handleSave} className="flex flex-col gap-5 p-6">
+          <div className="flex items-start justify-between gap-4">
+            <div>
+              <h2 id="webhook-dialog-title" className="text-lg font-semibold">
+                Discord webhook
+              </h2>
+              <p className="mt-1 text-sm text-zinc-500">{configured ? "New contact messages are posted to Discord." : "New contact messages are only saved to Firestore until you add a webhook."}</p>
+            </div>
+            {configured !== null && <Badge tone={configured ? "success" : "neutral"}>{configured ? "Connected" : "Not set"}</Badge>}
+          </div>
+          <label className="flex flex-col gap-1.5 text-sm font-medium">
+            Webhook URL
+            <input type="url" required autoComplete="off" placeholder={configured ? "Paste a new URL to replace it" : "https://discord.com/api/webhooks/…"} value={url} onChange={(event) => setUrl(event.target.value)} className={inputClass} />
+          </label>
+          {error && <p className="text-sm text-red-600 dark:text-red-400">{error}</p>}
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            {configured ? (
+              <button type="button" disabled={busy} onClick={() => save(null)} className={dangerLinkClass}>
+                Remove webhook
+              </button>
+            ) : (
+              <span />
+            )}
+            <div className="flex gap-2">
+              <button type="button" onClick={close} className={secondaryButtonClass}>
+                Cancel
+              </button>
+              <button type="submit" disabled={busy} className={primaryButtonClass}>
+                {busy ? "Saving…" : "Save"}
+              </button>
+            </div>
+          </div>
+        </form>
+      </dialog>
+    </>
   );
 }
 
@@ -335,4 +505,12 @@ function formatMember(login: string): string {
 
 function formatRepository(fullName: string): string {
   return fullName;
+}
+
+function memberAvatarLogin(login: string): string {
+  return login;
+}
+
+function repositoryAvatarLogin(fullName: string): string {
+  return fullName.split("/")[0];
 }

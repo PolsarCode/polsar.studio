@@ -10,7 +10,7 @@ export async function takeRateLimit(bucket: string, key: string, limit: number, 
     const stored: unknown = snapshot.get("hits");
     const hits = (Array.isArray(stored) ? stored : []).filter((hit): hit is number => typeof hit === "number" && now - hit < windowMs);
     if (hits.length >= limit) return false;
-    transaction.set(ref, { hits: [...hits, now], expiresAt: new Date(now + windowMs) });
+    transaction.set(ref, { hits: [...hits, now] });
     return true;
   });
 }

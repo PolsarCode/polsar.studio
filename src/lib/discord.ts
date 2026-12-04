@@ -3,6 +3,16 @@ const MAX_RETRY_MS = 10_000;
 const URL_PATTERN = /(https?:\/\/[^\s<]+)/;
 const WEBHOOK_URL_PATTERN = /^https:\/\/(?:(?:canary|ptb)\.)?discord(?:app)?\.com\/api\/webhooks\/\d+\/[\w-]+$/;
 
+const NAME_LENGTH = 80;
+const BLOCKED_NAME = /discord|clyde/i;
+const RESERVED_NAMES = new Set(["everyone", "here"]);
+
+export function webhookName(value: string, fallback: string): string {
+  const name = value.replace(/@/g, "\uFF20").replace(/[#:`]/g, "").trim();
+  if (!name || BLOCKED_NAME.test(name) || RESERVED_NAMES.has(name.toLowerCase())) return fallback;
+  return Array.from(name).slice(0, NAME_LENGTH).join("");
+}
+
 export function isValidDiscordWebhookUrl(url: string): boolean {
   return WEBHOOK_URL_PATTERN.test(url);
 }
