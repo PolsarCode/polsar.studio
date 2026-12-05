@@ -22,40 +22,45 @@ export function renderOgImage({ eyebrow, headline, highlight }: { eyebrow: strin
           flexDirection: "column",
           justifyContent: "space-between",
           padding: "72px 80px",
-          backgroundColor: "#0a1222",
-          backgroundImage: "radial-gradient(circle at 12% 0%, rgba(44,104,241,0.55), transparent 45%), radial-gradient(circle at 95% 15%, rgba(139,92,246,0.45), transparent 40%), radial-gradient(circle at 80% 110%, rgba(34,211,238,0.35), transparent 45%)",
-          color: "white",
+          backgroundColor: "#fbf8f3",
+          color: "#2e2925",
           fontFamily: "Geist",
+          position: "relative",
         }}
       >
+        <div style={{ position: "absolute", top: -140, right: -120, width: 520, height: 520, borderRadius: 999, backgroundColor: "#ddd3f1", display: "flex" }} />
+        <div style={{ position: "absolute", bottom: -160, right: 220, width: 340, height: 340, borderRadius: 120, backgroundColor: "#cbe9d6", display: "flex" }} />
+        <div style={{ position: "absolute", top: 90, right: 330, width: 120, height: 120, borderRadius: 999, backgroundColor: "#f6e6ae", display: "flex" }} />
+        <div style={{ position: "absolute", bottom: 60, right: 60, width: 150, height: 150, borderTopLeftRadius: 150, backgroundColor: "#f7d3c3", display: "flex" }} />
+
         <div style={{ display: "flex", alignItems: "center", gap: 20 }}>
           <svg width="64" height="58" viewBox="104 116 256.5 232">
-            <path fill="#ffffff" d={LOGO_PATHS.shape} />
+            <path fill="#101f36" d={LOGO_PATHS.shape} />
             <path fill="#2c68f1" d={LOGO_PATHS.bar} />
           </svg>
           <div style={{ fontSize: 36, letterSpacing: -0.5 }}>Polsar Studio</div>
         </div>
 
         <div style={{ display: "flex", flexDirection: "column", gap: 28 }}>
-          <div style={{ display: "flex", alignItems: "center", gap: 12, alignSelf: "flex-start", padding: "8px 18px", borderRadius: 999, border: "1px solid rgba(255,255,255,0.18)", backgroundColor: "rgba(255,255,255,0.06)", fontSize: 24, color: "#cbd5e1" }}>
-            <div style={{ width: 10, height: 10, borderRadius: 999, backgroundColor: "#2c68f1" }} />
+          <div style={{ display: "flex", alignItems: "center", gap: 14, fontSize: 24, letterSpacing: 3, textTransform: "uppercase", color: "#73695f" }}>
+            <div style={{ width: 16, height: 16, borderRadius: 999, backgroundColor: "#c8dcf4", border: "1px solid rgba(46,41,37,0.2)" }} />
             {eyebrow}
           </div>
-          <div style={{ display: "flex", flexWrap: "wrap", fontSize: 80, lineHeight: 1.05, letterSpacing: -2.5, maxWidth: 980 }}>
+          <div style={{ display: "flex", flexWrap: "wrap", fontSize: 80, lineHeight: 1.1, letterSpacing: -2.5, maxWidth: 900 }}>
             <span>{headline}&nbsp;</span>
-            <span style={{ backgroundImage: "linear-gradient(90deg, #5b8cff, #a78bfa 55%, #22d3ee)", backgroundClip: "text", color: "transparent" }}>{highlight}</span>
+            <span style={{ backgroundColor: "#f6e6ae", borderRadius: 24, padding: "0 16px" }}>{highlight}</span>
           </div>
         </div>
 
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: 26, color: "#94a3b8" }}>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: 26, color: "#73695f" }}>
           <div style={{ display: "flex", gap: 28 }}>
             <span>Products</span>
-            <span style={{ color: "#475569" }}>·</span>
+            <span>·</span>
             <span>Agents</span>
-            <span style={{ color: "#475569" }}>·</span>
+            <span>·</span>
             <span>Automation</span>
           </div>
-          <div style={{ color: "#e2e8f0" }}>polsar.studio</div>
+          <div style={{ color: "#2e2925", marginRight: 260 }}>polsar.studio</div>
         </div>
       </div>
     ),

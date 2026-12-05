@@ -10,31 +10,49 @@ async function currentYear(): Promise<number> {
   return new Date().getFullYear();
 }
 
+const linkClass = "text-[0.9375rem] text-band-foreground/75 transition-colors hover:text-band-foreground";
+
 export async function SiteFooter() {
   const year = await currentYear();
   return (
-    <footer className="border-t border-zinc-200 dark:border-zinc-800">
-      <div className="mx-auto flex max-w-6xl flex-col gap-8 px-6 py-12 sm:flex-row sm:items-center sm:justify-between">
-        <Link href="/" className="flex items-center gap-2.5 self-start font-semibold tracking-tight sm:self-auto">
-          <Logo className="h-6 w-auto text-[#101F36] dark:text-white" />
-          Polsar Studio
-        </Link>
+    <footer className="relative isolate overflow-hidden bg-band text-band-foreground">
+      <div aria-hidden="true" className="drift-a absolute -right-24 -bottom-32 -z-10 size-96 bg-mint opacity-60 blur-2xl dark:opacity-15" />
+      <div aria-hidden="true" className="drift-b absolute -top-20 left-1/3 -z-10 size-72 rounded-full bg-coral opacity-40 blur-2xl dark:opacity-10" />
+      <div className="mx-auto grid max-w-7xl grid-cols-2 gap-10 px-6 py-14 sm:gap-12 sm:py-16 lg:grid-cols-[2fr_1fr_1fr]">
+        <div className="col-span-2 max-w-sm lg:col-span-1">
+          <Link href="/" className="flex items-center gap-3 font-display text-2xl">
+            <Logo className="h-8 w-auto text-ink dark:text-white" />
+            Polsar Studio
+          </Link>
+          <p className="mt-5 text-band-foreground/70">An AI product studio. We design, build and run AI products, agents and automations that hold up in production.</p>
+        </div>
         <nav aria-label="Sitemap">
-          <ul className="flex flex-wrap gap-x-6 gap-y-2">
+          <p className="eyebrow text-band-foreground/55">Studio</p>
+          <ul className="mt-5 flex flex-col gap-3">
             {SITE_MENU.map(({ href, label }) => (
               <li key={href}>
-                <Link href={href} className="text-sm text-zinc-500 transition-colors hover:text-zinc-900 dark:hover:text-zinc-100">
+                <Link href={href} className={linkClass}>
                   {label}
                 </Link>
               </li>
             ))}
           </ul>
         </nav>
+        <div>
+          <p className="eyebrow text-band-foreground/55">Let&apos;s talk</p>
+          <ul className="mt-5 flex flex-col gap-3">
+            <li>
+              <Link href="/contact" className={linkClass}>
+                Start a project
+              </Link>
+            </li>
+          </ul>
+        </div>
       </div>
-      <div className="border-t border-zinc-200 dark:border-zinc-800">
-        <div className="mx-auto flex max-w-6xl flex-col items-center gap-4 px-6 py-6">
+      <div className="border-t border-band-foreground/10">
+        <div className="mx-auto flex max-w-7xl flex-col-reverse items-center justify-between gap-4 px-6 py-6 sm:flex-row">
+          <p className="text-sm text-band-foreground/60">© {year} Polsar Studio</p>
           <ThemeToggle />
-          <p className="text-center text-sm text-zinc-500">Polsar Studio © {year}</p>
         </div>
       </div>
     </footer>

@@ -1,8 +1,10 @@
 import Image from "next/image";
 import { cacheLife, cacheTag } from "next/cache";
-import { SectionHeading } from "@/components/section-heading";
-import { getGithubMember } from "@/lib/github";
+import { getGithubMember, type GithubMember } from "@/lib/github";
 import { listMemberLogins, MEMBERS_TAG } from "@/lib/members";
+import { PLACEHOLDER_MEMBER_DETAILS, PLACEHOLDER_MEMBERS } from "@/lib/placeholder-content";
+
+export const TILE_COLORS = ["bg-sky", "bg-mint", "bg-grape", "bg-coral", "bg-sun", "bg-rose"];
 
 async function getMemberLogins(): Promise<string[]> {
   "use cache";
@@ -15,26 +17,55 @@ async function getMemberLogins(): Promise<string[]> {
   }
 }
 
-export async function Members() {
+export async function getMembers(): Promise<GithubMember[]> {
   const members = await Promise.all((await getMemberLogins()).map(getGithubMember));
-  if (members.length === 0) return null;
+  return members.length > 0 ? members : PLACEHOLDER_MEMBERS;
+}
+
+export function MemberPortrait({ member, className = "" }: { member: GithubMember; className?: string }) {
+  if (member.avatarUrl) {
+    return <Image src={member.avatarUrl} alt={member.name} width={320} height={320} className={`rounded-full object-cover ${className}`} />;
+  }
+  const initials = member.name.split(/\s+/).map((part) => part[0]).slice(0, 2).join("").toUpperCase();
   return (
-    <section id="members" className="mx-auto w-full max-w-6xl scroll-mt-16 px-6 py-24">
-      <SectionHeading accent="emerald" eyebrow="Team" title="The people behind the studio" description="A small team of engineers who design, build and ship the work ourselves." />
-      <ul className="mt-12 grid grid-cols-[repeat(auto-fit,minmax(min(100%,15rem),17rem))] justify-center gap-4">
-        {members.map((member) => (
-          <li key={member.login} className="min-w-0">
-            <a href={member.url} target="_blank" rel="noopener noreferrer" className="flex h-full flex-col items-center gap-3 rounded-2xl border border-zinc-200 bg-white p-6 dark:bg-zinc-900/40 text-center transition-colors hover:border-emerald-500/60 hover:shadow-lg hover:shadow-emerald-500/10 dark:border-zinc-800 dark:hover:border-emerald-400/50">
-              <Image src={member.avatarUrl} alt={member.name} width={80} height={80} className="rounded-full ring-4 ring-emerald-500/15" />
-              <div className="min-w-0">
-                <p className="font-semibold break-words">{member.name}</p>
-                <p className="text-sm text-zinc-500 break-words">@{member.login}</p>
+    <div role="img" aria-label={member.name} className={`flex items-center justify-center rounded-full bg-white/70 font-display text-[#2e2925] ${className}`}>
+      {initials}
+    </div>
+  );
+}
+
+export async function MemberGrid({ limit }: { limit?: number }) {
+  const members = (await getMembers()).slice(0, limit);
+  return (
+    <ul className="grid grid-cols-2 gap-x-4 gap-y-10 sm:gap-x-6 sm:gap-y-12 lg:grid-cols-4">
+      {members.map((member, index) => {
+        const details = PLACEHOLDER_MEMBER_DETAILS[index % PLACEHOLDER_MEMBER_DETAILS.length];
+        return (
+          <li key={member.login} className="scroll-rise min-w-0">
+            <a href={member.url} target="_blank" rel="noopener noreferrer" className="group flex h-full flex-col">
+              <div className={`relative aspect-[4/5] overflow-hidden rounded-3xl sm:rounded-[2rem] ${TILE_COLORS[index % TILE_COLORS.length]}`}>
+                <div aria-hidden="true" className="absolute -top-1/4 -left-1/4 size-3/4 rounded-full bg-white/35" />
+                <div aria-hidden="true" className="absolute right-0 bottom-0 h-1/3 w-1/2 rounded-tl-[2rem] bg-white/25" />
+                <MemberPortrait member={member} className="absolute top-1/2 left-1/2 size-[64%] -translate-x-1/2 -translate-y-1/2 text-3xl transition duration-300 group-hover:scale-105 sm:text-4xl" />
               </div>
-              {member.bio && <p className="text-sm text-zinc-600 break-words dark:text-zinc-400">{member.bio}</p>}
+              <p className="mt-4 font-display text-lg leading-tight break-words sm:mt-5 sm:text-xl underline-offset-4 group-hover:underline">{member.name}</p>
+              <p className="mt-1 text-sm font-medium">{details.role}</p>
+              <p className="mt-0.5 text-sm text-muted break-words">
+                @{member.login}
+                <span className="hidden sm:inline"> · {details.location}</span>
+              </p>
+              {member.bio && <p className="mt-3 hidden text-[0.9375rem] text-muted break-words sm:block">{member.bio}</p>}
+              <ul className="mt-3 flex flex-wrap gap-1.5 sm:mt-4 sm:gap-2">
+                {details.focus.map((focus) => (
+                  <li key={focus} className="rounded-full border border-line px-2.5 py-1 text-xs text-muted sm:px-3">
+                    {focus}
+                  </li>
+                ))}
+              </ul>
             </a>
           </li>
-        ))}
-      </ul>
-    </section>
+        );
+      })}
+    </ul>
   );
 }

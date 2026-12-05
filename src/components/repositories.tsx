@@ -1,29 +1,24 @@
 import { cacheLife, cacheTag } from "next/cache";
-import { SectionHeading } from "@/components/section-heading";
-import { getGithubRepository } from "@/lib/github";
+import { getGithubRepository, type GithubRepository } from "@/lib/github";
 import { listRepositories, REPOSITORIES_TAG } from "@/lib/repositories";
+import { PLACEHOLDER_REPOSITORIES, PLACEHOLDER_REPOSITORY_DETAILS } from "@/lib/placeholder-content";
 
-const LANGUAGE_COLORS: Record<string, string> = {
-  TypeScript: "#3178c6",
-  JavaScript: "#f1e05a",
-  Python: "#3572a5",
-  Rust: "#dea584",
-  Go: "#00add8",
-  Swift: "#f05138",
-  Kotlin: "#a97bff",
-  Java: "#b07219",
-  Dart: "#00b4ab",
-  Ruby: "#701516",
-  PHP: "#4f5d95",
-  "C#": "#178600",
-  "C++": "#f34b7d",
-  C: "#555555",
-  HTML: "#e34c26",
-  CSS: "#663399",
-  Shell: "#89e051",
-  Vue: "#41b883",
-  Svelte: "#ff3e00",
-};
+const COVER_COLORS = ["bg-mint", "bg-sky", "bg-coral", "bg-grape", "bg-sun", "bg-rose"];
+
+const COVER_SHAPES = [
+  <>
+    <div className="absolute -bottom-10 -left-6 size-36 rounded-full bg-white/45" />
+    <div className="absolute top-5 right-6 h-16 w-24 rounded-full bg-white/30" />
+  </>,
+  <>
+    <div className="absolute top-0 right-0 size-28 rounded-bl-full bg-white/45" />
+    <div className="absolute bottom-5 left-6 h-10 w-32 rounded-full bg-white/30" />
+  </>,
+  <>
+    <div className="absolute top-1/2 left-1/2 size-28 -translate-x-1/2 -translate-y-1/2 rounded-[2rem] bg-white/40 rotate-12" />
+    <div className="absolute right-6 bottom-4 size-10 rounded-full bg-white/50" />
+  </>,
+];
 
 async function getRepositoryNames(): Promise<string[]> {
   "use cache";
@@ -36,34 +31,46 @@ async function getRepositoryNames(): Promise<string[]> {
   }
 }
 
-export async function Repositories() {
+export async function getRepositories(): Promise<GithubRepository[]> {
   const repositories = await Promise.all((await getRepositoryNames()).map(getGithubRepository));
-  if (repositories.length === 0) return null;
+  return repositories.length > 0 ? repositories : PLACEHOLDER_REPOSITORIES;
+}
+
+export async function RepositoryGrid({ limit }: { limit?: number }) {
+  const repositories = (await getRepositories()).slice(0, limit);
   return (
-    <section id="repositories" className="mx-auto w-full max-w-6xl scroll-mt-16 px-6 py-24">
-      <SectionHeading accent="amber" eyebrow="Open source" title="Built in the open" description="Projects we've published on GitHub." />
-      <ul className="mt-12 grid grid-cols-[repeat(auto-fit,minmax(min(100%,15rem),17rem))] justify-center gap-4">
-        {repositories.map((repository) => (
-          <li key={repository.fullName} className="min-w-0">
-            <a href={repository.url} target="_blank" rel="noopener noreferrer" className="flex h-full flex-col gap-3 rounded-2xl border border-zinc-200 bg-white p-6 dark:bg-zinc-900/40 text-left transition-colors hover:border-amber-500/60 hover:shadow-lg hover:shadow-amber-500/10 dark:border-zinc-800 dark:hover:border-amber-400/50">
-              <p className="font-semibold break-words">{repository.fullName}</p>
-              {repository.description && <p className="text-sm text-zinc-600 break-words dark:text-zinc-400">{repository.description}</p>}
-              <p className="mt-auto flex gap-4 text-sm text-zinc-500">
-                {repository.language && (
-                  <span className="inline-flex items-center gap-1.5">
-                    <span className="size-2.5 rounded-full" style={{ backgroundColor: LANGUAGE_COLORS[repository.language] ?? "#a1a1aa" }} aria-hidden="true" />
-                    {repository.language}
-                  </span>
-                )}
-                <span className="inline-flex items-center gap-1">
-                  <span className="text-amber-500" aria-hidden="true">★</span>
-                  {repository.stars}
-                </span>
-              </p>
+    <ul className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,18rem),1fr))] gap-5 sm:gap-6">
+      {repositories.map((repository, index) => {
+        const details = PLACEHOLDER_REPOSITORY_DETAILS[index % PLACEHOLDER_REPOSITORY_DETAILS.length];
+        const [owner, name] = repository.fullName.split("/");
+        return (
+          <li key={repository.fullName} className="scroll-rise min-w-0">
+            <a href={repository.url} target="_blank" rel="noopener noreferrer" className="group flex h-full flex-col overflow-hidden rounded-[2rem] border border-line bg-surface transition hover:-translate-y-1 hover:shadow-[0_12px_30px_-12px_rgb(46_41_37/0.25)]">
+              <div aria-hidden="true" className={`relative h-28 overflow-hidden sm:h-36 ${COVER_COLORS[index % COVER_COLORS.length]}`}>
+                {COVER_SHAPES[index % COVER_SHAPES.length]}
+              </div>
+              <div className="flex flex-1 flex-col gap-3 p-5 sm:p-6">
+                <p className="text-sm text-muted">{owner}</p>
+                <p className="-mt-2 font-display text-xl break-words underline-offset-4 group-hover:underline">{name}</p>
+                {repository.description && <p className="text-[0.9375rem] text-muted break-words">{repository.description}</p>}
+                <ul className="flex flex-wrap gap-2">
+                  {details.topics.map((topic) => (
+                    <li key={topic} className="rounded-full bg-background px-3 py-1 text-xs text-muted">
+                      {topic}
+                    </li>
+                  ))}
+                </ul>
+                <p className="mt-auto flex flex-wrap gap-x-4 gap-y-1 border-t border-line pt-4 text-sm text-muted">
+                  {repository.language && <span>{repository.language}</span>}
+                  <span>★ {repository.stars}</span>
+                  <span>{details.forks} forks</span>
+                  <span className="ml-auto">{details.updated}</span>
+                </p>
+              </div>
             </a>
           </li>
-        ))}
-      </ul>
-    </section>
+        );
+      })}
+    </ul>
   );
 }

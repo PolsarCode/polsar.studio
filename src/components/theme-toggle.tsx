@@ -53,9 +53,9 @@ export function ThemeToggle() {
   }
 
   return (
-    <div role="radiogroup" aria-label="Theme" className="inline-flex items-center gap-0.5 rounded-full border border-zinc-200 bg-white p-0.5 dark:border-zinc-800 dark:bg-zinc-900">
+    <div role="radiogroup" aria-label="Theme" className="inline-flex items-center gap-0.5 rounded-full border border-line bg-surface p-0.5">
       {OPTIONS.map(({ value, label, icon }) => (
-        <button key={value} type="button" role="radio" aria-checked={theme === value} aria-label={label} title={label} onClick={() => choose(value)} className={`flex size-7 items-center justify-center rounded-full transition-colors ${theme === value ? "bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-900" : "text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-100"}`}>
+        <button key={value} type="button" role="radio" aria-checked={theme === value} aria-label={label} title={label} onClick={() => choose(value)} className={`flex size-7 items-center justify-center rounded-full transition-colors ${theme === value ? "bg-foreground text-background" : "text-muted hover:text-foreground"}`}>
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className="size-3.5">
             {icon}
           </svg>
