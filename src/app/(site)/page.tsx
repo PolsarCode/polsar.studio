@@ -95,7 +95,7 @@ export default function Home() {
 
       <section className="mx-auto max-w-7xl px-6 pb-8">
         <div className="flex flex-wrap items-end justify-between gap-6 sm:gap-8">
-          <SectionHeading accent="sun" eyebrow="Open source" title="Built in the open" description="Tools and libraries we've published on GitHub." />
+          <SectionHeading accent="sun" eyebrow="Open source" title="Built in the open" description="Products and apps we've built, with the code on GitHub." />
           <Link href="/open-source" className="button button-secondary">
             All projects
           </Link>
