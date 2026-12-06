@@ -65,8 +65,8 @@ export default function Home() {
           <SectionHeading accent="mint" eyebrow="Our approach" title="Prototype fast, ship carefully" description="AI projects fail when they stay demos. Ours are built to reach production." />
           <ol className="mt-12 grid gap-10 sm:mt-16 sm:grid-cols-2 lg:grid-cols-4">
             {STEPS.map(({ title, description, color }, index) => (
-              <li key={title} className="scroll-rise">
-                <div aria-hidden="true" className={`scroll-grow-x h-2 rounded-full ${color}`} />
+              <li key={title} className="scroll-step">
+                <div aria-hidden="true" className={`scroll-step-bar h-2 rounded-full ${color}`} />
                 <p className="mt-6 text-sm font-semibold tracking-widest text-muted uppercase">Step {index + 1}</p>
                 <h3 className="mt-2 text-3xl">{title}</h3>
                 <p className="mt-3 text-muted">{description}</p>

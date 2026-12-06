@@ -250,6 +250,18 @@ h3 {
       animation-timeline: view();
       animation-range: entry 20% cover 45%;
     }
+    .scroll-step {
+      view-timeline-name: --step;
+      animation: rise-in linear both;
+      animation-timeline: --step;
+      animation-range: entry 0% entry 100%;
+    }
+    .scroll-step-bar {
+      transform-origin: left;
+      animation: grow-x linear both;
+      animation-timeline: --step;
+      animation-range: entry 25% entry 100%;
+    }
     .scroll-reveal {
       animation: reveal-clip linear both;
       animation-timeline: view();
