@@ -1,15 +1,15 @@
 "use server";
 
-import { del, put } from "@vercel/blob";
 import { FieldValue } from "firebase-admin/firestore";
-import sharp from "sharp";
 import { updateTag } from "next/cache";
 import { isHeadAdmin } from "@/lib/admin";
 import { getAdminAuth, getAdminDb } from "@/lib/firebase-admin";
-import { isValidMemberId, MEMBER_PHOTO_HEIGHT, MEMBER_PHOTO_MAX_BYTES, MEMBER_PHOTO_WIDTH, MEMBERS_TAG, normalizeMemberDetails, type MemberDetails } from "@/lib/members";
+import { isValidMemberId, MEMBERS_TAG, normalizeMemberDetails, type MemberDetails } from "@/lib/members";
 import { parseRepository, repositoryDocId, REPOSITORIES_TAG } from "@/lib/repositories";
 import { isValidDiscordWebhookUrl } from "@/lib/discord";
-import { isValidTagId, normalizeTagIds, normalizeTagName, TAGS_TAG } from "@/lib/tags";
+import { isValidTagId, normalizeTagName, TAGS_TAG } from "@/lib/tags";
+import { deleteMemberPhoto, existingTagIds, storeMemberPhoto } from "@/lib/member-server";
+import { createMemberInvite } from "@/lib/member-invites";
 import { getDiscordWebhookUrl, setDiscordWebhookUrl } from "@/lib/settings";
 
 async function assertHeadAdmin(idToken: string): Promise<void> {
@@ -61,24 +61,17 @@ export async function updateMember(idToken: string, id: string, input: MemberDet
 export async function uploadMemberPhoto(idToken: string, id: string, formData: FormData): Promise<string> {
   await assertHeadAdmin(idToken);
   if (!isValidMemberId(id)) throw new Error("Invalid member");
-  const photo = formData.get("photo");
-  if (!(photo instanceof File) || !MEMBER_PHOTO_TYPES.has(photo.type) || photo.size === 0 || photo.size > MEMBER_PHOTO_MAX_BYTES) throw new Error("Invalid photo");
-  const ref = getAdminDb().doc(`members/${id}`);
-  const member = await ref.get();
-  if (!member.exists) throw new Error("Member not found");
-  const optimized = await sharp(Buffer.from(await photo.arrayBuffer()))
-    .rotate()
-    .resize({ width: MEMBER_PHOTO_WIDTH, height: MEMBER_PHOTO_HEIGHT, fit: "outside", withoutEnlargement: true })
-    .webp({ quality: 80 })
-    .toBuffer()
-    .catch(() => {
-      throw new Error("Invalid photo");
-    });
-  const { url } = await put(`members/${id}.webp`, optimized, { access: "public", addRandomSuffix: true, contentType: "image/webp" });
-  await ref.update({ photoUrl: url });
-  await deleteMemberPhoto(member.get("photoUrl"));
+  const url = await storeMemberPhoto(id, formData.get("photo"));
   updateTag(MEMBERS_TAG);
   return url;
+}
+
+export async function createMemberEditLink(idToken: string, id: string): Promise<{ token: string; expiresAt: string }> {
+  await assertHeadAdmin(idToken);
+  if (!isValidMemberId(id)) throw new Error("Invalid member");
+  const member = await getAdminDb().doc(`members/${id}`).get();
+  if (!member.exists) throw new Error("Member not found");
+  return createMemberInvite(id);
 }
 
 export async function removeMember(idToken: string, id: string): Promise<void> {
@@ -101,13 +94,6 @@ export async function reorderMembers(idToken: string, ids: string[]): Promise<vo
   ids.forEach((id, index) => batch.update(db.doc(`members/${id}`), { order: index }));
   await batch.commit();
   updateTag(MEMBERS_TAG);
-}
-
-const MEMBER_PHOTO_TYPES = new Set(["image/jpeg", "image/png", "image/webp", "image/avif"]);
-
-async function deleteMemberPhoto(url: unknown): Promise<void> {
-  if (typeof url !== "string" || !url) return;
-  await del(url).catch(() => undefined);
 }
 
 export async function addRepository(idToken: string, input: string): Promise<void> {
@@ -168,16 +154,6 @@ export async function setRepositoryTags(idToken: string, input: string, tagIds: 
   if (!fullName) throw new Error("Invalid repository");
   await getAdminDb().doc(`repositories/${repositoryDocId(fullName)}`).update({ tagIds: await existingTagIds(tagIds) });
   updateTag(REPOSITORIES_TAG);
-}
-
-async function existingTagIds(tagIds: unknown): Promise<string[]> {
-  const normalized = normalizeTagIds(tagIds);
-  if (!normalized) throw new Error("Invalid tags");
-  if (normalized.length === 0) return normalized;
-  const db = getAdminDb();
-  const tags = await db.getAll(...normalized.map((id) => db.doc(`tags/${id}`)));
-  if (tags.some((tag) => !tag.exists)) throw new Error("Unknown tag");
-  return normalized;
 }
 
 export async function hasDiscordWebhook(idToken: string): Promise<boolean> {

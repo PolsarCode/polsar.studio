@@ -1,7 +1,6 @@
 import Image from "next/image";
 import { cacheLife, cacheTag } from "next/cache";
 import { githubProfileUrl, linkedinProfileUrl, listMembers, memberPhotoUrl, MEMBERS_TAG, type MemberProfile } from "@/lib/members";
-import { PLACEHOLDER_MEMBERS } from "@/lib/placeholder-content";
 import { getCachedTags } from "@/lib/cached-tags";
 import { resolveTagNames } from "@/lib/tags";
 import { TagList } from "@/components/tag-list";
@@ -14,17 +13,19 @@ export type Member = { id: string; name: string; position: string; avatarUrl: st
 async function getMemberProfiles(): Promise<MemberProfile[]> {
   "use cache";
   cacheTag(MEMBERS_TAG);
-  cacheLife("hours");
   try {
-    return await listMembers();
+    const result = await listMembers();
+    cacheLife("hours");
+    return result;
   } catch {
+    cacheLife("minutes");
     return [];
   }
 }
 
 export async function getMembers(): Promise<Member[]> {
   const [profiles, tags] = await Promise.all([getMemberProfiles(), getCachedTags()]);
-  const members = profiles.map(({ id, name, position, linkedin, github, website, photoUrl, tagIds }) => ({
+  return profiles.map(({ id, name, position, linkedin, github, website, photoUrl, tagIds }) => ({
     id,
     name,
     position,
@@ -34,7 +35,6 @@ export async function getMembers(): Promise<Member[]> {
     websiteUrl: website,
     tags: resolveTagNames(tagIds, tags),
   }));
-  return members.length > 0 ? members : PLACEHOLDER_MEMBERS;
 }
 
 function initials(name: string) {
@@ -43,13 +43,14 @@ function initials(name: string) {
 
 export async function MemberGrid({ limit, filterable = false }: { limit?: number; filterable?: boolean }) {
   const members = (await getMembers()).slice(0, limit);
+  if (members.length === 0) return <p className="text-muted">No members yet.</p>;
   const cards = members.map((member, index) => {
     return (
       <li key={member.id} className="scroll-rise min-w-0">
         <div className="group flex h-full flex-col">
-          <div className={`relative aspect-[4/5] overflow-hidden rounded-3xl ${member.avatarUrl ? "bg-line" : TILE_COLORS[index % TILE_COLORS.length]}`}>
+          <div className={`relative aspect-[4/5] overflow-hidden rounded-3xl transition duration-300 hover:scale-[1.02] hover:shadow-[0_12px_30px_-12px_rgb(46_41_37/0.25)] ${member.avatarUrl ? "bg-line" : TILE_COLORS[index % TILE_COLORS.length]}`}>
             {member.avatarUrl ? (
-              <Image src={member.avatarUrl} alt={member.name} fill sizes="(min-width: 1024px) 20rem, 50vw" className="object-cover transition duration-500 group-hover:scale-105" />
+              <Image src={member.avatarUrl} alt={member.name} fill sizes="(min-width: 1024px) 20rem, 50vw" className="object-cover" />
             ) : (
               <div role="img" aria-label={member.name} className="flex size-full justify-center pt-[24%] font-display text-5xl text-[#2e2925] sm:text-6xl">
                 {initials(member.name)}
@@ -58,7 +59,7 @@ export async function MemberGrid({ limit, filterable = false }: { limit?: number
             <div className="absolute inset-x-0 bottom-0 bg-linear-to-t from-black/75 via-black/45 to-transparent p-3 pt-16 text-white sm:p-5 sm:pt-24">
               <p className="font-display text-lg leading-tight break-words sm:text-2xl">{member.name}</p>
               {member.position && <p className="mt-1 text-xs font-medium break-words text-white/90 sm:text-sm">{member.position}</p>}
-              <TagList tags={member.tags} tone="overlay" className="mt-2" />
+              <TagList tags={member.tags} tone="overlay" title={member.name} visible={1} className="mt-2" />
               {(member.linkedinUrl || member.githubUrl || member.websiteUrl) && (
                 <div className="mt-2 flex gap-1.5 sm:mt-3 sm:gap-2">
                   {member.linkedinUrl && <SocialLink href={member.linkedinUrl} label={`${member.name} on LinkedIn`} icon={LINKEDIN_ICON} />}

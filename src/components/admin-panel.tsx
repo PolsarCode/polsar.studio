@@ -6,11 +6,12 @@ import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNod
 import { onAuthStateChanged, signInWithCustomToken, signOut, type User } from "firebase/auth";
 import { getFirebaseAuth } from "@/lib/firebase";
 import { Logo } from "@/components/logo";
-import { listMembers, memberPhotoUrl, MEMBER_NAME_MAX_LENGTH, MEMBER_PHOTO_HEIGHT, MEMBER_PHOTO_WIDTH, MEMBER_POSITION_MAX_LENGTH, MEMBER_WEBSITE_MAX_LENGTH, normalizeMemberDetails, type MemberDetails, type MemberProfile } from "@/lib/members";
+import { listMembers, memberPhotoUrl, MEMBER_NAME_MAX_LENGTH, MEMBER_POSITION_MAX_LENGTH, MEMBER_WEBSITE_MAX_LENGTH, normalizeMemberDetails, type MemberDetails, type MemberProfile } from "@/lib/members";
 import { listRepositoryProfiles, parseRepository } from "@/lib/repositories";
 import { listTags, normalizeTagName, resolveTagNames, TAG_NAME_MAX_LENGTH, type Tag } from "@/lib/tags";
 import { isValidDiscordWebhookUrl } from "@/lib/discord";
-import { addMember, addRepository, addTag, deleteContactMessage, hasDiscordWebhook, listContactMessages, removeMember, removeRepository, removeTag, reorderMembers, saveDiscordWebhook, setMemberTags, setRepositoryTags, signInHeadAdmin, updateMember, uploadMemberPhoto, verifyHeadAdmin, type ContactMessage } from "@/app/admin/actions";
+import { shrinkPhoto } from "@/lib/shrink-photo";
+import { addMember, addRepository, addTag, createMemberEditLink, deleteContactMessage, hasDiscordWebhook, listContactMessages, removeMember, removeRepository, removeTag, reorderMembers, saveDiscordWebhook, setMemberTags, setRepositoryTags, signInHeadAdmin, updateMember, uploadMemberPhoto, verifyHeadAdmin, type ContactMessage } from "@/app/admin/actions";
 
 const inputClass = "h-9 rounded-md border border-zinc-300 bg-white px-3 text-sm font-normal text-zinc-900 outline-none transition-colors placeholder:text-zinc-400 focus:border-zinc-900 focus:ring-2 focus:ring-zinc-900/10 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100 dark:focus:border-zinc-300 dark:focus:ring-zinc-100/10";
 const primaryButtonClass = "inline-flex h-9 items-center justify-center rounded-md bg-zinc-900 px-4 text-sm font-medium text-white transition-colors hover:bg-zinc-700 disabled:opacity-50 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-zinc-300";
@@ -251,10 +252,9 @@ type ListManagerProps = {
   add: (idToken: string, item: string) => Promise<void>;
   remove: (idToken: string, item: string) => Promise<void>;
   renderActions?: (item: string) => ReactNode;
-  renderDetails?: (item: string) => ReactNode;
 };
 
-function ListManager({ user, title, placeholder, emptyText, load, parse, invalidText, format, avatarLogin, add, remove, renderActions, renderDetails }: ListManagerProps) {
+function ListManager({ user, title, placeholder, emptyText, load, parse, invalidText, format, avatarLogin, add, remove, renderActions }: ListManagerProps) {
   const [items, setItems] = useState<string[] | null>(null);
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
@@ -328,7 +328,6 @@ function ListManager({ user, title, placeholder, emptyText, load, parse, invalid
                   </button>
                 </div>
               </div>
-              {renderDetails?.(item)}
             </li>
           ))}
         </ul>
@@ -420,6 +419,8 @@ function MemberRow({ user, member, tags, busy, onRemove, onMoveUp, onMoveDown }:
   const [saved, setSaved] = useState(initial);
   const [photoUrl, setPhotoUrl] = useState(member.photoUrl);
   const [tagIds, setTagIds] = useState(member.tagIds);
+  const [editLink, setEditLink] = useState<{ url: string; expiresAt: string; copied: boolean } | null>(null);
+  const [linkBusy, setLinkBusy] = useState(false);
   const [status, setStatus] = useState<"idle" | "saving" | "saved">("idle");
   const [uploading, setUploading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -430,6 +431,24 @@ function MemberRow({ user, member, tags, busy, onRemove, onMoveUp, onMoveDown }:
   function change(key: keyof MemberDetails, value: string) {
     setDetails((current) => ({ ...current, [key]: value }));
     setStatus("idle");
+  }
+
+  async function handleEditLink() {
+    setError(null);
+    setLinkBusy(true);
+    try {
+      const { token, expiresAt } = await createMemberEditLink(await user.getIdToken(), member.id);
+      const url = `${window.location.origin}/?edit=${token}`;
+      const copied = await navigator.clipboard.writeText(url).then(
+        () => true,
+        () => false,
+      );
+      setEditLink({ url, expiresAt, copied });
+    } catch {
+      setError("Could not create a link. Try again.");
+    } finally {
+      setLinkBusy(false);
+    }
   }
 
   async function handleSave(event: FormEvent<HTMLFormElement>) {
@@ -483,7 +502,6 @@ function MemberRow({ user, member, tags, busy, onRemove, onMoveUp, onMoveDown }:
           <div className="min-w-0">
             <p className="text-sm font-medium break-words">{saved.name || "Unnamed member"}</p>
             {saved.position && <p className="text-xs break-words text-zinc-500">{saved.position}</p>}
-            <TagSummary tags={tags} tagIds={tagIds} />
           </div>
         </div>
         <div className="flex shrink-0 items-center gap-1">
@@ -496,6 +514,9 @@ function MemberRow({ user, member, tags, busy, onRemove, onMoveUp, onMoveDown }:
             <Icon>
               <path d="m6 9 6 6 6-6" />
             </Icon>
+          </button>
+          <button type="button" disabled={linkBusy} onClick={handleEditLink} title="Create a 7-day link the member can use to edit their own profile" className="rounded-md px-2 py-1 text-sm font-medium text-zinc-600 transition-colors hover:bg-zinc-100 disabled:opacity-50 dark:text-zinc-400 dark:hover:bg-zinc-800">
+            {linkBusy ? "Creating…" : "Edit link"}
           </button>
           <TagPicker
             tags={tags}
@@ -515,6 +536,14 @@ function MemberRow({ user, member, tags, busy, onRemove, onMoveUp, onMoveDown }:
           </button>
         </div>
       </div>
+      {editLink && (
+        <div className="mt-3 flex flex-col gap-1.5 rounded-lg border border-zinc-200 bg-zinc-50 p-3 sm:ml-13 dark:border-zinc-800 dark:bg-zinc-950">
+          <p className="text-xs text-zinc-600 dark:text-zinc-400">
+            {editLink.copied ? "Link copied. " : "Copy this link and send it to the member. "}It expires on {new Date(editLink.expiresAt).toLocaleString()}. Creating a new link cancels this one.
+          </p>
+          <input readOnly value={editLink.url} onFocus={(event) => event.target.select()} aria-label="Edit link" className={`${inputClass} font-mono text-xs`} />
+        </div>
+      )}
       <form onSubmit={handleSave} className="mt-3 grid gap-2 pl-13 sm:grid-cols-2">
         <label className="flex flex-col gap-1 text-xs font-medium text-zinc-500">
           Full name
@@ -553,20 +582,6 @@ function useTags(): Tag[] {
     listTags().then(setTags, () => setTags([]));
   }, []);
   return tags;
-}
-
-function TagSummary({ tags, tagIds }: { tags: Tag[]; tagIds: string[] }) {
-  const names = resolveTagNames(tagIds, tags);
-  if (names.length === 0) return null;
-  return (
-    <ul className="mt-1.5 flex flex-wrap gap-1">
-      {names.map((name) => (
-        <li key={name}>
-          <Badge>{name}</Badge>
-        </li>
-      ))}
-    </ul>
-  );
 }
 
 function TagPicker({ tags, selected, title, onSave }: { tags: Tag[]; selected: string[]; title: string; onSave: (tagIds: string[]) => Promise<void> }) {
@@ -681,11 +696,6 @@ function RepositoriesManager({ user }: { user: User }) {
             setRepositoryTagIds((current) => ({ ...current, [fullName.toLowerCase()]: next }));
           }}
         />
-      )}
-      renderDetails={(fullName) => (
-        <div className="pl-11">
-          <TagSummary tags={tags} tagIds={repositoryTagIds[fullName.toLowerCase()] ?? []} />
-        </div>
       )}
     />
   );
@@ -947,17 +957,6 @@ function WebhookSettings({ user }: { user: User }) {
       </dialog>
     </>
   );
-}
-
-async function shrinkPhoto(file: File): Promise<Blob> {
-  const bitmap = await createImageBitmap(file, { imageOrientation: "from-image" });
-  const scale = Math.min(1, Math.max(MEMBER_PHOTO_WIDTH / bitmap.width, MEMBER_PHOTO_HEIGHT / bitmap.height));
-  const canvas = document.createElement("canvas");
-  canvas.width = Math.round(bitmap.width * scale);
-  canvas.height = Math.round(bitmap.height * scale);
-  canvas.getContext("2d")?.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
-  bitmap.close();
-  return new Promise((resolve, reject) => canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error("Could not encode photo"))), "image/jpeg", 0.92));
 }
 
 function formatRepository(fullName: string): string {

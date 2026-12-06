@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { ChatDemo } from "@/components/chat-demo";
+import { MemberEditModal } from "@/components/member-edit-modal";
 import { MemberGrid } from "@/components/members";
 import { Blobs, CallToAction, Marquee } from "@/components/page-blocks";
 import { RepositoryGrid } from "@/components/repositories";
@@ -106,6 +107,7 @@ export default function Home() {
       </section>
 
       <CallToAction />
+      <MemberEditModal />
     </main>
   );
 }

@@ -5,7 +5,6 @@ import { getCachedTags } from "@/lib/cached-tags";
 import { resolveTagNames } from "@/lib/tags";
 import { TagList } from "@/components/tag-list";
 import { TagFilter } from "@/components/tag-filter";
-import { PLACEHOLDER_REPOSITORIES } from "@/lib/placeholder-content";
 
 const COVER_COLORS = ["bg-mint", "bg-sky", "bg-coral", "bg-grape", "bg-sun", "bg-rose"];
 
@@ -29,28 +28,30 @@ export type Repository = GithubRepository & { tags: string[] };
 async function getRepositoryProfiles(): Promise<RepositoryProfile[]> {
   "use cache";
   cacheTag(REPOSITORIES_TAG);
-  cacheLife("hours");
   try {
-    return await listRepositoryProfiles();
+    const result = await listRepositoryProfiles();
+    cacheLife("hours");
+    return result;
   } catch {
+    cacheLife("minutes");
     return [];
   }
 }
 
 export async function getRepositories(): Promise<Repository[]> {
   const [profiles, tags] = await Promise.all([getRepositoryProfiles(), getCachedTags()]);
-  const repositories = await Promise.all(profiles.map(async ({ fullName, tagIds }) => ({ ...(await getGithubRepository(fullName)), tags: resolveTagNames(tagIds, tags) })));
-  return repositories.length > 0 ? repositories : PLACEHOLDER_REPOSITORIES.map((repository) => ({ ...repository, tags: [] }));
+  return Promise.all(profiles.map(async ({ fullName, tagIds }) => ({ ...(await getGithubRepository(fullName)), tags: resolveTagNames(tagIds, tags) })));
 }
 
 export async function RepositoryGrid({ limit, filterable = false }: { limit?: number; filterable?: boolean }) {
   const repositories = (await getRepositories()).slice(0, limit);
+  if (repositories.length === 0) return <p className="text-muted">No repositories yet.</p>;
   const cards = repositories.map((repository, index) => {
     const name = repository.fullName.split("/")[1];
     const tags = repository.tags.length > 0 ? repository.tags : [...new Set([repository.language, ...repository.topics].filter((tag): tag is string => Boolean(tag)))];
     return (
       <li key={repository.fullName} className="scroll-rise min-w-0">
-        <div className="group relative flex h-full flex-col overflow-hidden rounded-[2rem] border border-line bg-surface transition hover:-translate-y-1 hover:shadow-[0_12px_30px_-12px_rgb(46_41_37/0.25)]">
+        <div className="group relative flex h-full flex-col overflow-hidden rounded-[2rem] border border-line bg-surface transition duration-300 hover:scale-[1.02] hover:shadow-[0_12px_30px_-12px_rgb(46_41_37/0.25)]">
           <div aria-hidden="true" className={`relative h-28 overflow-hidden sm:h-36 ${COVER_COLORS[index % COVER_COLORS.length]}`}>
             {COVER_SHAPES[index % COVER_SHAPES.length]}
           </div>
@@ -59,7 +60,7 @@ export async function RepositoryGrid({ limit, filterable = false }: { limit?: nu
               {name}
             </a>
             {repository.description && <p className="text-[0.9375rem] text-muted break-words">{repository.description}</p>}
-            <TagList tags={tags} tone="surface" className="relative z-10" />
+            <TagList tags={tags} tone="surface" title={name} visible={1} className="relative z-10" />
             <p className="mt-auto pt-2 text-sm font-semibold">
               View on GitHub <span className="inline-block transition-transform group-hover:translate-x-1">→</span>
             </p>
