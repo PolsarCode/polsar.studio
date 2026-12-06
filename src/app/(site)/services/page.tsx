@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { CallToAction, PageHero } from "@/components/page-blocks";
+import { TechStack } from "@/components/tech-stack";
 import { SERVICES } from "@/lib/site-content";
 
 const title = "Services · Polsar Studio";
@@ -20,7 +21,7 @@ export default function ServicesPage() {
         <ul className="grid gap-5 sm:gap-6 md:grid-cols-2">
           {SERVICES.map(({ title, description, color, includes }, index) => (
             <li key={title} className={`group relative isolate overflow-hidden rounded-[2rem] border border-line bg-surface p-6 sm:p-10 ${index % 2 === 0 ? "scroll-from-left" : "scroll-from-right"}`}>
-              <div aria-hidden="true" className={`absolute -top-16 -right-16 -z-10 size-48 rounded-full transition-transform duration-500 group-hover:scale-[4] ${color}`} />
+              <div aria-hidden="true" className={`absolute -top-16 -right-16 -z-10 size-48 rounded-full transition-transform duration-500 group-hover:scale-[9] ${color}`} />
               <p className="text-sm font-semibold tracking-widest text-muted uppercase group-hover:text-[#2e2925]/70">0{index + 1}</p>
               <h2 className="mt-3 text-[1.75rem] leading-tight text-balance sm:mt-4 group-hover:text-[#2e2925] sm:text-4xl">{title}</h2>
               <p className="mt-4 max-w-md text-muted group-hover:text-[#2e2925]/80">{description}</p>
@@ -35,6 +36,9 @@ export default function ServicesPage() {
           ))}
         </ul>
       </section>
+      <div className="border-t border-line">
+        <TechStack />
+      </div>
       <CallToAction title="Not sure which of these you need?" description="Most projects mix a few. Tell us the problem and we'll suggest where to start." />
     </main>
   );

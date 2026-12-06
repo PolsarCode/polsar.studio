@@ -4,6 +4,7 @@ import { MemberGrid } from "@/components/members";
 import { Blobs, CallToAction, Marquee } from "@/components/page-blocks";
 import { RepositoryGrid } from "@/components/repositories";
 import { Eyebrow, SectionHeading } from "@/components/section-heading";
+import { TechStack } from "@/components/tech-stack";
 import { SERVICES, STEPS } from "@/lib/site-content";
 
 export default function Home() {
@@ -77,6 +78,8 @@ export default function Home() {
           </Link>
         </div>
       </section>
+
+      <TechStack />
 
       <section className="mx-auto max-w-7xl px-6 py-16 sm:py-32">
         <div className="flex flex-wrap items-end justify-between gap-6 sm:gap-8">
