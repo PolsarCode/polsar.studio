@@ -36,5 +36,7 @@ export function resolveTagNames(tagIds: string[], tags: Tag[]): string[] {
 
 export async function listTags(): Promise<Tag[]> {
   const snapshot = await getDocs(query(collection(getFirebaseDb(), "tags"), orderBy("createdAt")));
-  return snapshot.docs.map((tag) => ({ id: tag.id, name: normalizeTagName(tag.get("name")) ?? "", locked: tag.get("locked") === true })).filter((tag) => tag.name);
+  const rank = (value: unknown) => (typeof value === "number" && Number.isFinite(value) ? value : Infinity);
+  const sorted = snapshot.docs.map((tag) => ({ tag, rank: rank(tag.get("order")) })).sort((a, b) => (a.rank === b.rank ? 0 : a.rank < b.rank ? -1 : 1));
+  return sorted.map(({ tag }) => ({ id: tag.id, name: normalizeTagName(tag.get("name")) ?? "", locked: tag.get("locked") === true })).filter((tag) => tag.name);
 }

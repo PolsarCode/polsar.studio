@@ -9,7 +9,7 @@ import { parseRepository, repositoryDocId, REPOSITORIES_TAG } from "@/lib/reposi
 import { isValidDiscordWebhookUrl } from "@/lib/discord";
 import { isValidTagId, normalizeTagName, TAGS_TAG } from "@/lib/tags";
 import { deleteMemberPhoto, existingTagIds, storeMemberPhoto } from "@/lib/member-server";
-import { createMemberInvite } from "@/lib/member-invites";
+import { createMemberInvite, listMemberInviteExpiries } from "@/lib/member-invites";
 import { getDiscordWebhookUrl, setDiscordWebhookUrl } from "@/lib/settings";
 
 async function assertHeadAdmin(idToken: string): Promise<void> {
@@ -74,6 +74,11 @@ export async function createMemberEditLink(idToken: string, id: string): Promise
   return createMemberInvite(id);
 }
 
+export async function listMemberEditLinkExpiries(idToken: string): Promise<Record<string, string>> {
+  await assertHeadAdmin(idToken);
+  return listMemberInviteExpiries();
+}
+
 export async function removeMember(idToken: string, id: string): Promise<void> {
   await assertHeadAdmin(idToken);
   if (!isValidMemberId(id)) throw new Error("Invalid member");
@@ -100,7 +105,9 @@ export async function addRepository(idToken: string, input: string): Promise<voi
   await assertHeadAdmin(idToken);
   const fullName = parseRepository(input);
   if (!fullName) throw new Error("Invalid repository");
-  await getAdminDb().doc(`repositories/${repositoryDocId(fullName)}`).create({ fullName, createdAt: FieldValue.serverTimestamp() });
+  const repositories = getAdminDb().collection("repositories");
+  const last = await repositories.orderBy("order", "desc").limit(1).get();
+  await repositories.doc(repositoryDocId(fullName)).create({ fullName, ...(last.empty ? {} : { order: Number(last.docs[0].get("order")) + 1 }), createdAt: FieldValue.serverTimestamp() });
   updateTag(REPOSITORIES_TAG);
 }
 
@@ -112,6 +119,24 @@ export async function removeRepository(idToken: string, input: string): Promise<
   updateTag(REPOSITORIES_TAG);
 }
 
+export async function reorderRepositories(idToken: string, fullNames: string[]): Promise<void> {
+  await assertHeadAdmin(idToken);
+  if (!Array.isArray(fullNames)) throw new Error("Invalid order");
+  const ids = fullNames.map((fullName) => {
+    const parsed = typeof fullName === "string" ? parseRepository(fullName) : null;
+    if (!parsed) throw new Error("Invalid order");
+    return repositoryDocId(parsed);
+  });
+  if (new Set(ids).size !== ids.length) throw new Error("Invalid order");
+  const db = getAdminDb();
+  const existing = await db.collection("repositories").select().get();
+  if (existing.size !== ids.length || !existing.docs.every((repository) => ids.includes(repository.id))) throw new Error("Repositories changed");
+  const batch = db.batch();
+  ids.forEach((id, index) => batch.update(db.doc(`repositories/${id}`), { order: index }));
+  await batch.commit();
+  updateTag(REPOSITORIES_TAG);
+}
+
 export async function addTag(idToken: string, name: string): Promise<void> {
   await assertHeadAdmin(idToken);
   const normalized = normalizeTagName(name);
@@ -119,7 +144,11 @@ export async function addTag(idToken: string, name: string): Promise<void> {
   const tags = getAdminDb().collection("tags");
   const existing = await tags.get();
   if (existing.docs.some((tag) => String(tag.get("name") ?? "").toLowerCase() === normalized.toLowerCase())) throw new Error("Tag already exists");
-  await tags.add({ name: normalized, createdAt: FieldValue.serverTimestamp() });
+  const highest = existing.docs.reduce<number | null>((max, tag) => {
+    const order = tag.get("order");
+    return typeof order === "number" && Number.isFinite(order) && (max === null || order > max) ? order : max;
+  }, null);
+  await tags.add({ name: normalized, ...(highest === null ? {} : { order: highest + 1 }), createdAt: FieldValue.serverTimestamp() });
   updateTag(TAGS_TAG);
 }
 
@@ -139,6 +168,18 @@ export async function removeTag(idToken: string, id: string): Promise<void> {
   updateTag(TAGS_TAG);
   updateTag(MEMBERS_TAG);
   updateTag(REPOSITORIES_TAG);
+}
+
+export async function reorderTags(idToken: string, ids: string[]): Promise<void> {
+  await assertHeadAdmin(idToken);
+  if (!Array.isArray(ids) || !ids.every(isValidTagId) || new Set(ids).size !== ids.length) throw new Error("Invalid order");
+  const db = getAdminDb();
+  const existing = await db.collection("tags").select().get();
+  if (existing.size !== ids.length || !existing.docs.every((tag) => ids.includes(tag.id))) throw new Error("Tags changed");
+  const batch = db.batch();
+  ids.forEach((id, index) => batch.update(db.doc(`tags/${id}`), { order: index }));
+  await batch.commit();
+  updateTag(TAGS_TAG);
 }
 
 export async function setMemberTags(idToken: string, id: string, tagIds: string[]): Promise<void> {
@@ -168,7 +209,12 @@ export async function saveDiscordWebhook(idToken: string, url: string | null): P
   await setDiscordWebhookUrl(trimmed);
 }
 
-export type ContactMessage = { id: string; name: string; email: string; message: string; createdAt: string | null; discord: string };
+export type ContactFolder = "inbox" | "archived" | "hidden";
+
+export type ContactMessage = { id: string; name: string; email: string; message: string; createdAt: string | null; discord: string; read: boolean; folder: ContactFolder };
+
+const CONTACT_ID_PATTERN = /^[A-Za-z0-9]{1,64}$/;
+const CONTACT_FOLDERS: ContactFolder[] = ["inbox", "archived", "hidden"];
 
 export async function listContactMessages(idToken: string): Promise<ContactMessage[]> {
   await assertHeadAdmin(idToken);
@@ -180,11 +226,29 @@ export async function listContactMessages(idToken: string): Promise<ContactMessa
     message: String(contact.get("message") ?? ""),
     createdAt: contact.get("createdAt")?.toDate().toISOString() ?? null,
     discord: String(contact.get("discord") ?? ""),
+    read: contact.get("read") === true,
+    folder: CONTACT_FOLDERS.includes(contact.get("folder")) ? contact.get("folder") : "inbox",
   }));
+}
+
+export async function updateContactMessages(idToken: string, ids: string[], change: { read?: boolean; folder?: ContactFolder }): Promise<void> {
+  await assertHeadAdmin(idToken);
+  if (!Array.isArray(ids) || ids.length === 0 || ids.length > 500 || !ids.every((id) => typeof id === "string" && CONTACT_ID_PATTERN.test(id))) throw new Error("Invalid messages");
+  const update: { read?: boolean; folder?: ContactFolder } = {};
+  if (typeof change?.read === "boolean") update.read = change.read;
+  if (change?.folder !== undefined) {
+    if (!CONTACT_FOLDERS.includes(change.folder)) throw new Error("Invalid folder");
+    update.folder = change.folder;
+  }
+  if (Object.keys(update).length === 0) throw new Error("Nothing to update");
+  const db = getAdminDb();
+  const batch = db.batch();
+  ids.forEach((id) => batch.update(db.doc(`contacts/${id}`), update));
+  await batch.commit();
 }
 
 export async function deleteContactMessage(idToken: string, id: string): Promise<void> {
   await assertHeadAdmin(idToken);
-  if (!/^[A-Za-z0-9]{1,64}$/.test(id)) throw new Error("Invalid message");
+  if (!CONTACT_ID_PATTERN.test(id)) throw new Error("Invalid message");
   await getAdminDb().doc(`contacts/${id}`).delete();
 }

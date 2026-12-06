@@ -22,6 +22,19 @@ export async function createMemberInvite(memberId: string): Promise<{ token: str
   return { token, expiresAt: expiresAt.toDate().toISOString() };
 }
 
+export async function listMemberInviteExpiries(): Promise<Record<string, string>> {
+  const invites = await getAdminDb().collection("memberInvites").get();
+  const expiries: Record<string, string> = {};
+  invites.docs.forEach((invite) => {
+    const memberId = invite.get("memberId");
+    const expiresAt = invite.get("expiresAt");
+    if (typeof memberId !== "string" || !(expiresAt instanceof Timestamp)) return;
+    const iso = expiresAt.toDate().toISOString();
+    if (!expiries[memberId] || expiries[memberId] < iso) expiries[memberId] = iso;
+  });
+  return expiries;
+}
+
 export async function resolveMemberInvite(token: unknown): Promise<string | null> {
   if (typeof token !== "string" || !INVITE_TOKEN_PATTERN.test(token)) return null;
   const invite = await inviteRef(token).get();

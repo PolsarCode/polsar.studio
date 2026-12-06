@@ -40,23 +40,21 @@ export function MemberEditModal() {
       onClick={(event) => {
         if (event.target === event.currentTarget) dialog.current?.close();
       }}
-      className="m-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-xl overflow-y-auto rounded-[2rem] border border-line bg-surface p-0 text-foreground shadow-xl backdrop:bg-black/50"
+      className={`m-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-xl flex-col overflow-hidden rounded-[2rem] border border-line bg-surface p-0 text-foreground shadow-xl backdrop:bg-black/50 open:flex ${view.status === "ready" ? "h-[min(46rem,calc(100dvh-2rem))]" : ""}`}
     >
-      <div className="flex flex-col gap-6 p-6 sm:p-8">
-        <div className="flex items-start justify-between gap-4">
-          <div className="min-w-0">
-            <p className="text-xs font-semibold tracking-widest text-muted uppercase">Your profile</p>
-            <h2 className="mt-1 font-display text-3xl break-words">{view.status === "expired" ? "Link expired" : view.status === "ready" ? view.member.name || "Edit your profile" : "Loading…"}</h2>
-          </div>
-          <button type="button" aria-label="Close" onClick={() => dialog.current?.close()} className="flex size-9 shrink-0 items-center justify-center rounded-full text-muted transition-colors hover:bg-background hover:text-foreground">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" aria-hidden="true" className="size-4">
-              <path d="M18 6 6 18M6 6l12 12" />
-            </svg>
-          </button>
+      <div className="flex shrink-0 items-start justify-between gap-4 border-b border-line px-6 pt-6 pb-5 sm:px-8 sm:pt-8">
+        <div className="min-w-0">
+          <p className="text-xs font-semibold tracking-widest text-muted uppercase">Your profile</p>
+          <h2 className="mt-1 font-display text-3xl break-words">{view.status === "expired" ? "Link expired" : view.status === "ready" ? view.member.name || "Edit your profile" : "Loading…"}</h2>
         </div>
-        {view.status === "expired" && <p className="text-muted">This link has expired or is no longer valid. Ask for a new one to edit your profile.</p>}
-        {view.status === "ready" && <MemberEditForm token={view.token} member={view.member} tags={view.tags} onExpired={() => setView({ status: "expired" })} />}
+        <button type="button" aria-label="Close" onClick={() => dialog.current?.close()} className="flex size-9 shrink-0 items-center justify-center rounded-full text-muted transition-colors hover:bg-background hover:text-foreground">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" aria-hidden="true" className="size-4">
+            <path d="M18 6 6 18M6 6l12 12" />
+          </svg>
+        </button>
       </div>
+      {view.status === "expired" && <p className="px-6 py-6 text-muted sm:px-8">This link has expired or is no longer valid. Ask for a new one to edit your profile.</p>}
+      {view.status === "ready" && <MemberEditForm token={view.token} member={view.member} tags={view.tags} onExpired={() => setView({ status: "expired" })} />}
     </dialog>
   );
 }
@@ -130,60 +128,62 @@ function MemberEditForm({ token, member, tags, onExpired }: { token: string; mem
   }
 
   return (
-    <form onSubmit={handleSave} className="flex flex-col gap-5">
-      <div className="flex items-center gap-4">
-        <div className="relative size-20 shrink-0 overflow-hidden rounded-2xl bg-line">
-          {avatarUrl && <Image src={avatarUrl} alt="" fill sizes="5rem" className="object-cover" />}
+    <form onSubmit={handleSave} className="flex min-h-0 flex-1 flex-col">
+      <div className="scroll-area flex min-h-0 flex-1 flex-col gap-5 px-6 py-6 sm:px-8">
+        <div className="flex items-center gap-4">
+          <div className="relative size-20 shrink-0 overflow-hidden rounded-2xl bg-line">
+            {avatarUrl && <Image src={avatarUrl} alt="" fill sizes="5rem" className="object-cover" />}
+          </div>
+          <div className="flex flex-col gap-1">
+            <input ref={photoInput} type="file" accept="image/*" className="hidden" onChange={(event) => handlePhoto(event.target.files?.[0])} />
+            <button type="button" disabled={uploading} onClick={() => photoInput.current?.click()} className="button button-secondary button-small">
+              {uploading ? "Uploading…" : photoUrl ? "Change photo" : "Upload photo"}
+            </button>
+            {member.position && <p className="text-sm text-muted">{member.position}</p>}
+          </div>
         </div>
-        <div className="flex flex-col gap-1">
-          <input ref={photoInput} type="file" accept="image/*" className="hidden" onChange={(event) => handlePhoto(event.target.files?.[0])} />
-          <button type="button" disabled={uploading} onClick={() => photoInput.current?.click()} className="button button-secondary button-small">
-            {uploading ? "Uploading…" : photoUrl ? "Change photo" : "Upload photo"}
-          </button>
-          {member.position && <p className="text-sm text-muted">{member.position}</p>}
+        <label className={labelClass}>
+          Full name
+          <input required placeholder="Name" maxLength={MEMBER_NAME_MAX_LENGTH} value={details.name} onChange={(event) => change("name", event.target.value)} className={inputClass} />
+        </label>
+        <div className="grid gap-5 sm:grid-cols-2">
+          <label className={labelClass}>
+            LinkedIn username
+            <input placeholder="LinkedIn username" value={details.linkedin} onChange={(event) => change("linkedin", event.target.value)} className={inputClass} />
+          </label>
+          <label className={labelClass}>
+            GitHub username
+            <input placeholder="GitHub username" value={details.github} onChange={(event) => change("github", event.target.value)} className={inputClass} />
+          </label>
         </div>
-      </div>
-      <label className={labelClass}>
-        Full name
-        <input required placeholder="Name" maxLength={MEMBER_NAME_MAX_LENGTH} value={details.name} onChange={(event) => change("name", event.target.value)} className={inputClass} />
-      </label>
-      <div className="grid gap-5 sm:grid-cols-2">
         <label className={labelClass}>
-          LinkedIn username
-          <input placeholder="LinkedIn username" value={details.linkedin} onChange={(event) => change("linkedin", event.target.value)} className={inputClass} />
+          Website
+          <input inputMode="url" autoComplete="url" placeholder="Website" maxLength={MEMBER_WEBSITE_MAX_LENGTH} value={details.website} onChange={(event) => change("website", event.target.value)} className={inputClass} />
         </label>
-        <label className={labelClass}>
-          GitHub username
-          <input placeholder="GitHub username" value={details.github} onChange={(event) => change("github", event.target.value)} className={inputClass} />
-        </label>
+        <fieldset className="flex flex-col gap-2">
+          <legend className="mb-2 text-sm font-semibold">
+            Tags <span className="font-normal text-muted">({details.tagIds.length} selected)</span>
+          </legend>
+          <input type="search" aria-label="Search tags" placeholder="Search tags" value={tagQuery} onChange={(event) => setTagQuery(event.target.value)} className={inputClass} />
+          <ul className="flex flex-wrap gap-2 py-1">
+            {visibleTags.map((tag) => {
+              const checked = details.tagIds.includes(tag.id);
+              return (
+                <li key={tag.id}>
+                  <label className={`inline-flex min-h-8 cursor-pointer items-center rounded-full border px-3 py-1.5 text-sm leading-tight transition-colors has-focus-visible:ring-4 has-focus-visible:ring-grape/60 ${checked ? "border-foreground bg-foreground text-background" : "border-line text-muted hover:border-foreground hover:text-foreground"}`}>
+                    <input type="checkbox" checked={checked} onChange={() => toggleTag(tag.id)} className="sr-only" />
+                    {tag.name}
+                  </label>
+                </li>
+              );
+            })}
+            {visibleTags.length === 0 && <li className="text-sm text-muted">No tags match.</li>}
+          </ul>
+        </fieldset>
       </div>
-      <label className={labelClass}>
-        Website
-        <input inputMode="url" autoComplete="url" placeholder="Website" maxLength={MEMBER_WEBSITE_MAX_LENGTH} value={details.website} onChange={(event) => change("website", event.target.value)} className={inputClass} />
-      </label>
-      <fieldset className="flex flex-col gap-2">
-        <legend className="mb-2 text-sm font-semibold">
-          Tags <span className="font-normal text-muted">({details.tagIds.length} selected)</span>
-        </legend>
-        <input type="search" aria-label="Search tags" placeholder="Search tags" value={tagQuery} onChange={(event) => setTagQuery(event.target.value)} className={inputClass} />
-        <ul className="flex max-h-64 flex-wrap gap-2 overflow-y-auto py-1">
-          {visibleTags.map((tag) => {
-            const checked = details.tagIds.includes(tag.id);
-            return (
-              <li key={tag.id}>
-                <label className={`inline-flex min-h-8 cursor-pointer items-center rounded-full border px-3 py-1.5 text-sm leading-tight transition-colors has-focus-visible:ring-4 has-focus-visible:ring-grape/60 ${checked ? "border-foreground bg-foreground text-background" : "border-line text-muted hover:border-foreground hover:text-foreground"}`}>
-                  <input type="checkbox" checked={checked} onChange={() => toggleTag(tag.id)} className="sr-only" />
-                  {tag.name}
-                </label>
-              </li>
-            );
-          })}
-          {visibleTags.length === 0 && <li className="text-sm text-muted">No tags match.</li>}
-        </ul>
-      </fieldset>
-      {error && <p className="text-sm font-medium text-red-600 dark:text-red-400">{error}</p>}
-      <div className="flex flex-wrap items-center justify-end gap-3">
-        {status === "saved" && <p className="mr-auto text-sm text-muted">Saved. Your profile is updated.</p>}
+      <div className="flex shrink-0 flex-wrap items-center justify-end gap-3 border-t border-line px-6 py-4 sm:px-8">
+        {error && <p role="alert" className="mr-auto text-sm font-medium text-red-600 dark:text-red-400">{error}</p>}
+        {!error && status === "saved" && <p role="status" className="mr-auto text-sm text-muted">Saved. Your profile is updated.</p>}
         <button type="submit" disabled={status === "saving" || uploading} className="button">
           {status === "saving" ? "Saving…" : "Save"}
         </button>
