@@ -9,6 +9,7 @@ import { getAdminAuth, getAdminDb } from "@/lib/firebase-admin";
 import { isValidMemberId, MEMBER_PHOTO_HEIGHT, MEMBER_PHOTO_MAX_BYTES, MEMBER_PHOTO_WIDTH, MEMBERS_TAG, normalizeMemberDetails, type MemberDetails } from "@/lib/members";
 import { parseRepository, repositoryDocId, REPOSITORIES_TAG } from "@/lib/repositories";
 import { isValidDiscordWebhookUrl } from "@/lib/discord";
+import { isValidTagId, normalizeTagIds, normalizeTagName, TAGS_TAG } from "@/lib/tags";
 import { getDiscordWebhookUrl, setDiscordWebhookUrl } from "@/lib/settings";
 
 async function assertHeadAdmin(idToken: string): Promise<void> {
@@ -123,6 +124,58 @@ export async function removeRepository(idToken: string, input: string): Promise<
   if (!fullName) throw new Error("Invalid repository");
   await getAdminDb().doc(`repositories/${repositoryDocId(fullName)}`).delete();
   updateTag(REPOSITORIES_TAG);
+}
+
+export async function addTag(idToken: string, name: string): Promise<void> {
+  await assertHeadAdmin(idToken);
+  const normalized = normalizeTagName(name);
+  if (!normalized) throw new Error("Invalid tag");
+  const tags = getAdminDb().collection("tags");
+  const existing = await tags.get();
+  if (existing.docs.some((tag) => String(tag.get("name") ?? "").toLowerCase() === normalized.toLowerCase())) throw new Error("Tag already exists");
+  await tags.add({ name: normalized, createdAt: FieldValue.serverTimestamp() });
+  updateTag(TAGS_TAG);
+}
+
+export async function removeTag(idToken: string, id: string): Promise<void> {
+  await assertHeadAdmin(idToken);
+  if (!isValidTagId(id)) throw new Error("Invalid tag");
+  const db = getAdminDb();
+  const batch = db.batch();
+  for (const collectionName of ["members", "repositories"]) {
+    const tagged = await db.collection(collectionName).where("tagIds", "array-contains", id).get();
+    tagged.docs.forEach((item) => batch.update(item.ref, { tagIds: FieldValue.arrayRemove(id) }));
+  }
+  batch.delete(db.doc(`tags/${id}`));
+  await batch.commit();
+  updateTag(TAGS_TAG);
+  updateTag(MEMBERS_TAG);
+  updateTag(REPOSITORIES_TAG);
+}
+
+export async function setMemberTags(idToken: string, id: string, tagIds: string[]): Promise<void> {
+  await assertHeadAdmin(idToken);
+  if (!isValidMemberId(id)) throw new Error("Invalid member");
+  await getAdminDb().doc(`members/${id}`).update({ tagIds: await existingTagIds(tagIds) });
+  updateTag(MEMBERS_TAG);
+}
+
+export async function setRepositoryTags(idToken: string, input: string, tagIds: string[]): Promise<void> {
+  await assertHeadAdmin(idToken);
+  const fullName = parseRepository(input);
+  if (!fullName) throw new Error("Invalid repository");
+  await getAdminDb().doc(`repositories/${repositoryDocId(fullName)}`).update({ tagIds: await existingTagIds(tagIds) });
+  updateTag(REPOSITORIES_TAG);
+}
+
+async function existingTagIds(tagIds: unknown): Promise<string[]> {
+  const normalized = normalizeTagIds(tagIds);
+  if (!normalized) throw new Error("Invalid tags");
+  if (normalized.length === 0) return normalized;
+  const db = getAdminDb();
+  const tags = await db.getAll(...normalized.map((id) => db.doc(`tags/${id}`)));
+  if (tags.some((tag) => !tag.exists)) throw new Error("Unknown tag");
+  return normalized;
 }
 
 export async function hasDiscordWebhook(idToken: string): Promise<boolean> {

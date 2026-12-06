@@ -2,10 +2,13 @@ import Image from "next/image";
 import { cacheLife, cacheTag } from "next/cache";
 import { githubProfileUrl, linkedinProfileUrl, listMembers, memberPhotoUrl, MEMBERS_TAG, type MemberProfile } from "@/lib/members";
 import { PLACEHOLDER_MEMBERS } from "@/lib/placeholder-content";
+import { getCachedTags } from "@/lib/cached-tags";
+import { resolveTagNames } from "@/lib/tags";
+import { TagList } from "@/components/tag-list";
 
 const TILE_COLORS = ["bg-sky", "bg-mint", "bg-grape", "bg-coral", "bg-sun", "bg-rose"];
 
-export type Member = { id: string; name: string; position: string; avatarUrl: string; linkedinUrl: string; githubUrl: string; websiteUrl: string };
+export type Member = { id: string; name: string; position: string; avatarUrl: string; linkedinUrl: string; githubUrl: string; websiteUrl: string; tags: string[] };
 
 async function getMemberProfiles(): Promise<MemberProfile[]> {
   "use cache";
@@ -19,7 +22,8 @@ async function getMemberProfiles(): Promise<MemberProfile[]> {
 }
 
 export async function getMembers(): Promise<Member[]> {
-  const members = (await getMemberProfiles()).map(({ id, name, position, linkedin, github, website, photoUrl }) => ({
+  const [profiles, tags] = await Promise.all([getMemberProfiles(), getCachedTags()]);
+  const members = profiles.map(({ id, name, position, linkedin, github, website, photoUrl, tagIds }) => ({
     id,
     name,
     position,
@@ -27,6 +31,7 @@ export async function getMembers(): Promise<Member[]> {
     linkedinUrl: linkedin ? linkedinProfileUrl(linkedin) : "",
     githubUrl: github ? githubProfileUrl(github) : "",
     websiteUrl: website,
+    tags: resolveTagNames(tagIds, tags),
   }));
   return members.length > 0 ? members : PLACEHOLDER_MEMBERS;
 }
@@ -54,6 +59,7 @@ export async function MemberGrid({ limit }: { limit?: number }) {
                 <div className="absolute inset-x-0 bottom-0 bg-linear-to-t from-black/75 via-black/45 to-transparent p-3 pt-16 text-white sm:p-5 sm:pt-24">
                   <p className="font-display text-lg leading-tight break-words sm:text-2xl">{member.name}</p>
                   {member.position && <p className="mt-1 text-xs font-medium break-words text-white/90 sm:text-sm">{member.position}</p>}
+                  <TagList tags={member.tags} tone="overlay" className="mt-2" />
                   {(member.linkedinUrl || member.githubUrl || member.websiteUrl) && (
                     <div className="mt-2 flex gap-1.5 sm:mt-3 sm:gap-2">
                       {member.linkedinUrl && <SocialLink href={member.linkedinUrl} label={`${member.name} on LinkedIn`} icon={LINKEDIN_ICON} />}

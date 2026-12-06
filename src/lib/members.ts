@@ -1,5 +1,6 @@
 import { collection, getDocs, orderBy, query } from "firebase/firestore/lite";
 import { getFirebaseDb } from "@/lib/firebase";
+import { readTagIds } from "@/lib/tags";
 
 export const MEMBERS_TAG = "members";
 
@@ -23,7 +24,7 @@ export const MEMBER_PHOTO_HEIGHT = 1350;
 
 export type MemberDetails = { name: string; position: string; linkedin: string; github: string; website: string };
 
-export type MemberProfile = MemberDetails & { id: string; photoUrl: string };
+export type MemberProfile = MemberDetails & { id: string; photoUrl: string; tagIds: string[] };
 
 export function normalizeMemberName(name: unknown): string | null {
   if (typeof name !== "string") return null;
@@ -108,5 +109,6 @@ export async function listMembers(): Promise<MemberProfile[]> {
     github: normalizeGithubLogin(member.get("github") ?? member.get("login") ?? "") ?? "",
     website: normalizeWebsite(member.get("website") ?? "") ?? "",
     photoUrl: typeof member.get("photoUrl") === "string" ? member.get("photoUrl") : "",
+    tagIds: readTagIds(member.get("tagIds")),
   }));
 }
