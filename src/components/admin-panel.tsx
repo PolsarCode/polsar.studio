@@ -2,18 +2,19 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { onAuthStateChanged, signInWithCustomToken, signOut, type User } from "firebase/auth";
 import { getFirebaseAuth } from "@/lib/firebase";
 import { Logo } from "@/components/logo";
-import { isValidGithubLogin, listMembers, MEMBER_POSITION_MAX_LENGTH, normalizeMemberPosition, type MemberProfile } from "@/lib/members";
+import { listMembers, MEMBER_NAME_MAX_LENGTH, MEMBER_PHOTO_MAX_BYTES, MEMBER_POSITION_MAX_LENGTH, normalizeMemberDetails, type MemberDetails, type MemberProfile } from "@/lib/members";
 import { listRepositories, parseRepository } from "@/lib/repositories";
 import { isValidDiscordWebhookUrl } from "@/lib/discord";
-import { addMember, addRepository, deleteContactMessage, hasDiscordWebhook, listContactMessages, removeMember, removeRepository, saveDiscordWebhook, signInHeadAdmin, updateMember, verifyHeadAdmin, type ContactMessage } from "@/app/admin/actions";
+import { addMember, addRepository, deleteContactMessage, hasDiscordWebhook, listContactMessages, removeMember, removeRepository, reorderMembers, saveDiscordWebhook, signInHeadAdmin, updateMember, uploadMemberPhoto, verifyHeadAdmin, type ContactMessage } from "@/app/admin/actions";
 
-const inputClass = "h-9 rounded-md border border-zinc-300 bg-white px-3 text-sm outline-none transition-colors placeholder:text-zinc-400 focus:border-zinc-900 focus:ring-2 focus:ring-zinc-900/10 dark:border-zinc-700 dark:bg-zinc-950 dark:focus:border-zinc-300 dark:focus:ring-zinc-100/10";
+const inputClass = "h-9 rounded-md border border-zinc-300 bg-white px-3 text-sm font-normal text-zinc-900 outline-none transition-colors placeholder:text-zinc-400 focus:border-zinc-900 focus:ring-2 focus:ring-zinc-900/10 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100 dark:focus:border-zinc-300 dark:focus:ring-zinc-100/10";
 const primaryButtonClass = "inline-flex h-9 items-center justify-center rounded-md bg-zinc-900 px-4 text-sm font-medium text-white transition-colors hover:bg-zinc-700 disabled:opacity-50 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-zinc-300";
 const secondaryButtonClass = "inline-flex h-9 items-center justify-center rounded-md border border-zinc-300 px-4 text-sm font-medium transition-colors hover:bg-zinc-100 disabled:opacity-50 dark:border-zinc-700 dark:hover:bg-zinc-800";
+const iconButtonClass = "inline-flex size-8 items-center justify-center rounded-md text-zinc-600 transition-colors hover:bg-zinc-100 disabled:opacity-30 disabled:hover:bg-transparent dark:text-zinc-400 dark:hover:bg-zinc-800";
 const dangerLinkClass = "rounded-md px-2 py-1 text-sm font-medium text-red-600 transition-colors hover:bg-red-50 disabled:opacity-50 dark:text-red-400 dark:hover:bg-red-950";
 
 type Tab = "members" | "repositories" | "contact";
@@ -22,7 +23,7 @@ const TABS: { id: Tab; label: string; description: string; icon: ReactNode }[] =
   {
     id: "members",
     label: "Members",
-    description: "GitHub accounts shown in the Members section of the home page.",
+    description: "People shown in the Members section of the home page.",
     icon: <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8Zm13 10v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75" />,
   },
   {
@@ -241,10 +242,9 @@ type ListManagerProps = {
   avatarLogin: (item: string) => string;
   add: (idToken: string, item: string) => Promise<void>;
   remove: (idToken: string, item: string) => Promise<void>;
-  renderDetails?: (item: string) => ReactNode;
 };
 
-function ListManager({ user, title, placeholder, emptyText, load, parse, invalidText, format, avatarLogin, add, remove, renderDetails }: ListManagerProps) {
+function ListManager({ user, title, placeholder, emptyText, load, parse, invalidText, format, avatarLogin, add, remove }: ListManagerProps) {
   const [items, setItems] = useState<string[] | null>(null);
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
@@ -315,7 +315,6 @@ function ListManager({ user, title, placeholder, emptyText, load, parse, invalid
                   Remove
                 </button>
               </div>
-              {renderDetails?.(item)}
             </li>
           ))}
         </ul>
@@ -325,55 +324,111 @@ function ListManager({ user, title, placeholder, emptyText, load, parse, invalid
 }
 
 function MembersManager({ user }: { user: User }) {
-  const [profiles, setProfiles] = useState<Record<string, MemberProfile>>({});
+  const [members, setMembers] = useState<MemberProfile[] | null>(null);
+  const [name, setName] = useState("");
+  const [position, setPosition] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
-  const loadMembers = useCallback(async () => {
-    const members = await listMembers();
-    setProfiles(Object.fromEntries(members.map((member) => [member.login.toLowerCase(), member])));
-    return members.map((member) => member.login);
+  useEffect(() => {
+    listMembers().then(setMembers, () => setError("Could not load members."));
   }, []);
 
+  async function mutate(change: () => Promise<void>) {
+    setError(null);
+    setBusy(true);
+    try {
+      await change();
+      setMembers(await listMembers());
+    } catch {
+      setError("Something went wrong. Try again.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function move(index: number, offset: -1 | 1) {
+    if (!members) return;
+    const next = [...members];
+    [next[index], next[index + offset]] = [next[index + offset], next[index]];
+    setMembers(next);
+    await mutate(async () => reorderMembers(await user.getIdToken(), next.map((member) => member.id)));
+  }
+
+  async function handleAdd(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const details = normalizeMemberDetails({ name, position });
+    if (!details) {
+      setError(`Enter a full name under ${MEMBER_NAME_MAX_LENGTH} characters and a position under ${MEMBER_POSITION_MAX_LENGTH} characters.`);
+      return;
+    }
+    await mutate(async () => {
+      await addMember(await user.getIdToken(), details.name, details.position);
+      setName("");
+      setPosition("");
+    });
+  }
+
   return (
-    <ListManager
-      user={user}
-      title="Members"
-      placeholder="GitHub username"
-      emptyText="No members yet."
-      load={loadMembers}
-      parse={parseMember}
-      invalidText="Enter a valid GitHub username."
-      format={formatMember}
-      avatarLogin={memberAvatarLogin}
-      add={addMember}
-      remove={removeMember}
-      renderDetails={(login) => {
-        const profile = profiles[login.toLowerCase()];
-        return <MemberDetailsForm key={`${login}:${profile?.position ?? ""}`} user={user} login={login} initialPosition={profile?.position ?? ""} />;
-      }}
-    />
+    <Card
+      title="All members"
+      description={members ? `${members.length} total` : undefined}
+      action={
+        <form onSubmit={handleAdd} className="flex w-full flex-wrap gap-2 sm:w-auto">
+          <input required aria-label="Full name" title="Full name" placeholder="Name" maxLength={MEMBER_NAME_MAX_LENGTH} value={name} onChange={(event) => setName(event.target.value)} className={`${inputClass} min-w-0 flex-1 sm:w-44`} />
+          <input aria-label="Position" title="Position" placeholder="Position" maxLength={MEMBER_POSITION_MAX_LENGTH} value={position} onChange={(event) => setPosition(event.target.value)} className={`${inputClass} min-w-0 flex-1 sm:w-36`} />
+          <button type="submit" disabled={busy} className={primaryButtonClass}>
+            Add
+          </button>
+        </form>
+      }
+    >
+      {error && <ErrorText>{error}</ErrorText>}
+      {members === null ? (
+        !error && <EmptyRow>Loading…</EmptyRow>
+      ) : members.length === 0 ? (
+        <EmptyRow>No members yet.</EmptyRow>
+      ) : (
+        <ul className="divide-y divide-zinc-200 dark:divide-zinc-800">
+          {members.map((member, index) => (
+            <MemberRow key={`${member.id}:${member.name}:${member.position}:${member.linkedin}:${member.github}:${member.photoUrl}`} user={user} member={member} busy={busy} onRemove={() => mutate(async () => removeMember(await user.getIdToken(), member.id))} onMoveUp={index > 0 ? () => move(index, -1) : undefined} onMoveDown={index < members.length - 1 ? () => move(index, 1) : undefined} />
+          ))}
+        </ul>
+      )}
+    </Card>
   );
 }
 
-function MemberDetailsForm({ user, login, initialPosition }: { user: User; login: string; initialPosition: string }) {
-  const [position, setPosition] = useState(initialPosition);
-  const [saved, setSaved] = useState(initialPosition);
+function MemberRow({ user, member, busy, onRemove, onMoveUp, onMoveDown }: { user: User; member: MemberProfile; busy: boolean; onRemove: () => void; onMoveUp?: () => void; onMoveDown?: () => void }) {
+  const initial: MemberDetails = { name: member.name, position: member.position, linkedin: member.linkedin, github: member.github };
+  const [details, setDetails] = useState(initial);
+  const [saved, setSaved] = useState(initial);
+  const [photoUrl, setPhotoUrl] = useState(member.photoUrl);
   const [status, setStatus] = useState<"idle" | "saving" | "saved">("idle");
+  const [uploading, setUploading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const dirty = position !== saved;
+  const photoInput = useRef<HTMLInputElement>(null);
+  const dirty = (Object.keys(details) as (keyof MemberDetails)[]).some((key) => details[key] !== saved[key]);
+  const avatarUrl = photoUrl || (saved.github ? `https://avatars.githubusercontent.com/${saved.github}?s=64` : "");
+
+  function change(key: keyof MemberDetails, value: string) {
+    setDetails((current) => ({ ...current, [key]: value }));
+    setStatus("idle");
+  }
 
   async function handleSave(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const nextPosition = normalizeMemberPosition(position);
-    if (nextPosition === null) {
-      setError(`Keep the position under ${MEMBER_POSITION_MAX_LENGTH} characters.`);
+    const next = normalizeMemberDetails(details);
+    if (!next) {
+      setError("Check the name, position, LinkedIn username and GitHub username.");
       return;
     }
     setError(null);
     setStatus("saving");
     try {
-      await updateMember(await user.getIdToken(), login, nextPosition);
-      setPosition(nextPosition);
-      setSaved(nextPosition);
+      const result = await updateMember(await user.getIdToken(), member.id, next);
+      setDetails(result);
+      setSaved(result);
       setStatus("saved");
     } catch {
       setStatus("idle");
@@ -381,17 +436,85 @@ function MemberDetailsForm({ user, login, initialPosition }: { user: User; login
     }
   }
 
+  async function handlePhoto(file: File | undefined) {
+    if (!file) return;
+    if (file.size > MEMBER_PHOTO_MAX_BYTES) {
+      setError("Use a photo under 4 MB.");
+      return;
+    }
+    setError(null);
+    setUploading(true);
+    try {
+      const formData = new FormData();
+      formData.append("photo", file);
+      setPhotoUrl(await uploadMemberPhoto(await user.getIdToken(), member.id, formData));
+    } catch {
+      setError("Could not upload the photo. Use a JPG, PNG, WebP or AVIF under 4 MB.");
+    } finally {
+      setUploading(false);
+      if (photoInput.current) photoInput.current.value = "";
+    }
+  }
+
   return (
-    <form onSubmit={handleSave} className="mt-3 grid gap-2 pl-11 sm:grid-cols-[1fr_auto] sm:items-end">
-      <label className="flex flex-col gap-1 text-xs font-medium text-zinc-500">
-        Position
-        <input value={position} maxLength={MEMBER_POSITION_MAX_LENGTH} placeholder="Founder" onChange={(event) => { setPosition(event.target.value); setStatus("idle"); }} className={inputClass} />
-      </label>
-      <button type="submit" disabled={!dirty || status === "saving"} className={secondaryButtonClass}>
-        {status === "saving" ? "Saving…" : status === "saved" && !dirty ? "Saved" : "Save"}
-      </button>
-      {error && <p className="text-sm text-red-600 sm:col-span-2 dark:text-red-400">{error}</p>}
-    </form>
+    <li className="px-5 py-4">
+      <div className="flex items-center justify-between gap-4">
+        <div className="flex min-w-0 items-center gap-3">
+          {avatarUrl ? (
+            <Image src={avatarUrl} alt="" width={40} height={40} className="size-10 shrink-0 rounded-full bg-zinc-100 object-cover dark:bg-zinc-800" />
+          ) : (
+            <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-zinc-100 text-sm font-medium text-zinc-500 dark:bg-zinc-800">{saved.name.slice(0, 1).toUpperCase()}</span>
+          )}
+          <div className="min-w-0">
+            <p className="text-sm font-medium break-words">{saved.name || "Unnamed member"}</p>
+            {saved.position && <p className="text-xs break-words text-zinc-500">{saved.position}</p>}
+          </div>
+        </div>
+        <div className="flex shrink-0 items-center gap-1">
+          <button type="button" aria-label={`Move ${saved.name || "member"} up`} title="Move up" disabled={busy || !onMoveUp} onClick={onMoveUp} className={iconButtonClass}>
+            <Icon>
+              <path d="m18 15-6-6-6 6" />
+            </Icon>
+          </button>
+          <button type="button" aria-label={`Move ${saved.name || "member"} down`} title="Move down" disabled={busy || !onMoveDown} onClick={onMoveDown} className={iconButtonClass}>
+            <Icon>
+              <path d="m6 9 6 6 6-6" />
+            </Icon>
+          </button>
+          <input ref={photoInput} type="file" accept="image/jpeg,image/png,image/webp,image/avif" className="hidden" onChange={(event) => handlePhoto(event.target.files?.[0])} />
+          <button type="button" disabled={uploading} onClick={() => photoInput.current?.click()} className="rounded-md px-2 py-1 text-sm font-medium text-zinc-600 transition-colors hover:bg-zinc-100 disabled:opacity-50 dark:text-zinc-400 dark:hover:bg-zinc-800">
+            {uploading ? "Uploading…" : photoUrl ? "Change photo" : "Upload photo"}
+          </button>
+          <button type="button" disabled={busy} onClick={onRemove} className={dangerLinkClass}>
+            Remove
+          </button>
+        </div>
+      </div>
+      <form onSubmit={handleSave} className="mt-3 grid gap-2 pl-13 sm:grid-cols-2">
+        <label className="flex flex-col gap-1 text-xs font-medium text-zinc-500">
+          Full name
+          <input required placeholder="Name" value={details.name} maxLength={MEMBER_NAME_MAX_LENGTH} onChange={(event) => change("name", event.target.value)} className={inputClass} />
+        </label>
+        <label className="flex flex-col gap-1 text-xs font-medium text-zinc-500">
+          Position
+          <input placeholder="Position" value={details.position} maxLength={MEMBER_POSITION_MAX_LENGTH} onChange={(event) => change("position", event.target.value)} className={inputClass} />
+        </label>
+        <label className="flex flex-col gap-1 text-xs font-medium text-zinc-500">
+          LinkedIn username
+          <input placeholder="LinkedIn username" value={details.linkedin} onChange={(event) => change("linkedin", event.target.value)} className={inputClass} />
+        </label>
+        <label className="flex flex-col gap-1 text-xs font-medium text-zinc-500">
+          GitHub username
+          <input placeholder="GitHub username" value={details.github} onChange={(event) => change("github", event.target.value)} className={inputClass} />
+        </label>
+        <div className="flex items-center justify-end gap-3 sm:col-span-2">
+          {error && <p className="mr-auto text-sm text-red-600 dark:text-red-400">{error}</p>}
+          <button type="submit" disabled={!dirty || status === "saving"} className={secondaryButtonClass}>
+            {status === "saving" ? "Saving…" : status === "saved" && !dirty ? "Saved" : "Save"}
+          </button>
+        </div>
+      </form>
+    </li>
   );
 }
 
@@ -574,21 +697,8 @@ function WebhookSettings({ user }: { user: User }) {
   );
 }
 
-function parseMember(input: string): string | null {
-  const login = input.trim().replace(/^@/, "");
-  return isValidGithubLogin(login) ? login : null;
-}
-
-function formatMember(login: string): string {
-  return `@${login}`;
-}
-
 function formatRepository(fullName: string): string {
   return fullName;
-}
-
-function memberAvatarLogin(login: string): string {
-  return login;
 }
 
 function repositoryAvatarLogin(fullName: string): string {

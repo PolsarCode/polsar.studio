@@ -1,10 +1,11 @@
 "use server";
 
+import { del, put } from "@vercel/blob";
 import { FieldValue } from "firebase-admin/firestore";
 import { updateTag } from "next/cache";
 import { isHeadAdmin } from "@/lib/admin";
 import { getAdminAuth, getAdminDb } from "@/lib/firebase-admin";
-import { isValidGithubLogin, MEMBERS_TAG, normalizeMemberPosition } from "@/lib/members";
+import { isValidMemberId, MEMBER_PHOTO_MAX_BYTES, MEMBERS_TAG, normalizeMemberDetails, type MemberDetails } from "@/lib/members";
 import { parseRepository, repositoryDocId, REPOSITORIES_TAG } from "@/lib/repositories";
 import { isValidDiscordWebhookUrl } from "@/lib/discord";
 import { getDiscordWebhookUrl, setDiscordWebhookUrl } from "@/lib/settings";
@@ -35,27 +36,68 @@ export async function verifyHeadAdmin(idToken: string): Promise<boolean> {
   );
 }
 
-export async function addMember(idToken: string, login: string): Promise<void> {
+export async function addMember(idToken: string, name: string, position: string): Promise<void> {
   await assertHeadAdmin(idToken);
-  if (!isValidGithubLogin(login)) throw new Error("Invalid GitHub username");
-  await getAdminDb().doc(`members/${login.toLowerCase()}`).create({ login, createdAt: FieldValue.serverTimestamp() });
+  const details = normalizeMemberDetails({ name, position });
+  if (!details) throw new Error("Invalid member");
+  const members = getAdminDb().collection("members");
+  const last = await members.orderBy("order", "desc").limit(1).get();
+  await members.add({ name: details.name, position: details.position, ...(last.empty ? {} : { order: Number(last.docs[0].get("order")) + 1 }), createdAt: FieldValue.serverTimestamp() });
   updateTag(MEMBERS_TAG);
 }
 
-export async function updateMember(idToken: string, login: string, position: string): Promise<void> {
+export async function updateMember(idToken: string, id: string, input: MemberDetails): Promise<MemberDetails> {
   await assertHeadAdmin(idToken);
-  if (!isValidGithubLogin(login)) throw new Error("Invalid GitHub username");
-  const normalizedPosition = normalizeMemberPosition(position);
-  if (normalizedPosition === null) throw new Error("Invalid position");
-  await getAdminDb().doc(`members/${login.toLowerCase()}`).update({ position: normalizedPosition, tags: FieldValue.delete() });
+  if (!isValidMemberId(id)) throw new Error("Invalid member");
+  const details = normalizeMemberDetails(input ?? {});
+  if (!details) throw new Error("Invalid member details");
+  await getAdminDb().doc(`members/${id}`).update({ ...details, login: FieldValue.delete(), tags: FieldValue.delete() });
+  updateTag(MEMBERS_TAG);
+  return details;
+}
+
+export async function uploadMemberPhoto(idToken: string, id: string, formData: FormData): Promise<string> {
+  await assertHeadAdmin(idToken);
+  if (!isValidMemberId(id)) throw new Error("Invalid member");
+  const photo = formData.get("photo");
+  if (!(photo instanceof File) || !MEMBER_PHOTO_TYPES[photo.type] || photo.size === 0 || photo.size > MEMBER_PHOTO_MAX_BYTES) throw new Error("Invalid photo");
+  const ref = getAdminDb().doc(`members/${id}`);
+  const member = await ref.get();
+  if (!member.exists) throw new Error("Member not found");
+  const { url } = await put(`members/${id}.${MEMBER_PHOTO_TYPES[photo.type]}`, photo, { access: "public", addRandomSuffix: true, contentType: photo.type });
+  await ref.update({ photoUrl: url });
+  await deleteMemberPhoto(member.get("photoUrl"));
+  updateTag(MEMBERS_TAG);
+  return url;
+}
+
+export async function removeMember(idToken: string, id: string): Promise<void> {
+  await assertHeadAdmin(idToken);
+  if (!isValidMemberId(id)) throw new Error("Invalid member");
+  const ref = getAdminDb().doc(`members/${id}`);
+  const member = await ref.get();
+  await ref.delete();
+  await deleteMemberPhoto(member.get("photoUrl"));
   updateTag(MEMBERS_TAG);
 }
 
-export async function removeMember(idToken: string, login: string): Promise<void> {
+export async function reorderMembers(idToken: string, ids: string[]): Promise<void> {
   await assertHeadAdmin(idToken);
-  if (!isValidGithubLogin(login)) throw new Error("Invalid GitHub username");
-  await getAdminDb().doc(`members/${login.toLowerCase()}`).delete();
+  if (!Array.isArray(ids) || !ids.every(isValidMemberId) || new Set(ids).size !== ids.length) throw new Error("Invalid order");
+  const db = getAdminDb();
+  const existing = await db.collection("members").select().get();
+  if (existing.size !== ids.length || !existing.docs.every((member) => ids.includes(member.id))) throw new Error("Members changed");
+  const batch = db.batch();
+  ids.forEach((id, index) => batch.update(db.doc(`members/${id}`), { order: index }));
+  await batch.commit();
   updateTag(MEMBERS_TAG);
+}
+
+const MEMBER_PHOTO_TYPES: Record<string, string> = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp", "image/avif": "avif" };
+
+async function deleteMemberPhoto(url: unknown): Promise<void> {
+  if (typeof url !== "string" || !url) return;
+  await del(url).catch(() => undefined);
 }
 
 export async function addRepository(idToken: string, input: string): Promise<void> {
