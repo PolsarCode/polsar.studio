@@ -206,7 +206,7 @@ h3 {
   to { clip-path: inset(0 0 0 0 round 2rem); }
 }
 
-@media (prefers-reduced-motion: no-preference) {
+@media (prefers-reduced-motion: no-preference) and (min-width: 40rem) {
   .drift-a { animation: drift-a 18s ease-in-out infinite alternate; }
   .drift-b { animation: drift-b 24s ease-in-out infinite alternate; }
   .drift-slow { animation-duration: 32s; }
@@ -254,13 +254,13 @@ h3 {
       view-timeline-name: --step;
       animation: rise-in linear both;
       animation-timeline: --step;
-      animation-range: entry 0% entry 100%;
+      animation-range: entry 0% cover 35%;
     }
     .scroll-step-bar {
       transform-origin: left;
       animation: grow-x linear both;
       animation-timeline: --step;
-      animation-range: entry 25% entry 100%;
+      animation-range: entry 20% cover 35%;
     }
     .scroll-reveal {
       animation: reveal-clip linear both;
