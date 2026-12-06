@@ -2,10 +2,10 @@ import type { GithubRepository } from "@/lib/github";
 import type { Member } from "@/components/members";
 
 export const PLACEHOLDER_MEMBERS: Member[] = [
-  { id: "alex-rivera", name: "Alex Rivera", location: "Manila, PH", position: "Founder", avatarUrl: "", url: "https://github.com" },
-  { id: "mika-santos", name: "Mika Santos", location: "Cebu, PH", position: "Product Designer", avatarUrl: "", url: "https://github.com" },
-  { id: "jun-reyes", name: "Jun Reyes", location: "Davao, PH", position: "Full-stack Developer", avatarUrl: "", url: "https://github.com" },
-  { id: "sam-cruz", name: "Sam Cruz", location: "Remote", position: "Mobile Developer", avatarUrl: "", url: "https://github.com" },
+  { id: "alex-rivera", name: "Alex Rivera", position: "Founder", avatarUrl: "", linkedinUrl: "", githubUrl: "", websiteUrl: "" },
+  { id: "mika-santos", name: "Mika Santos", position: "Product Designer", avatarUrl: "", linkedinUrl: "", githubUrl: "", websiteUrl: "" },
+  { id: "jun-reyes", name: "Jun Reyes", position: "Full-stack Developer", avatarUrl: "", linkedinUrl: "", githubUrl: "", websiteUrl: "" },
+  { id: "sam-cruz", name: "Sam Cruz", position: "Mobile Developer", avatarUrl: "", linkedinUrl: "", githubUrl: "", websiteUrl: "" },
 ];
 
 export const PLACEHOLDER_REPOSITORIES: GithubRepository[] = [

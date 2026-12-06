@@ -2,10 +2,11 @@
 
 import { del, put } from "@vercel/blob";
 import { FieldValue } from "firebase-admin/firestore";
+import sharp from "sharp";
 import { updateTag } from "next/cache";
 import { isHeadAdmin } from "@/lib/admin";
 import { getAdminAuth, getAdminDb } from "@/lib/firebase-admin";
-import { isValidMemberId, MEMBER_PHOTO_MAX_BYTES, MEMBERS_TAG, normalizeMemberDetails, type MemberDetails } from "@/lib/members";
+import { isValidMemberId, MEMBER_PHOTO_HEIGHT, MEMBER_PHOTO_MAX_BYTES, MEMBER_PHOTO_WIDTH, MEMBERS_TAG, normalizeMemberDetails, type MemberDetails } from "@/lib/members";
 import { parseRepository, repositoryDocId, REPOSITORIES_TAG } from "@/lib/repositories";
 import { isValidDiscordWebhookUrl } from "@/lib/discord";
 import { getDiscordWebhookUrl, setDiscordWebhookUrl } from "@/lib/settings";
@@ -60,11 +61,19 @@ export async function uploadMemberPhoto(idToken: string, id: string, formData: F
   await assertHeadAdmin(idToken);
   if (!isValidMemberId(id)) throw new Error("Invalid member");
   const photo = formData.get("photo");
-  if (!(photo instanceof File) || !MEMBER_PHOTO_TYPES[photo.type] || photo.size === 0 || photo.size > MEMBER_PHOTO_MAX_BYTES) throw new Error("Invalid photo");
+  if (!(photo instanceof File) || !MEMBER_PHOTO_TYPES.has(photo.type) || photo.size === 0 || photo.size > MEMBER_PHOTO_MAX_BYTES) throw new Error("Invalid photo");
   const ref = getAdminDb().doc(`members/${id}`);
   const member = await ref.get();
   if (!member.exists) throw new Error("Member not found");
-  const { url } = await put(`members/${id}.${MEMBER_PHOTO_TYPES[photo.type]}`, photo, { access: "public", addRandomSuffix: true, contentType: photo.type });
+  const optimized = await sharp(Buffer.from(await photo.arrayBuffer()))
+    .rotate()
+    .resize({ width: MEMBER_PHOTO_WIDTH, height: MEMBER_PHOTO_HEIGHT, fit: "outside", withoutEnlargement: true })
+    .webp({ quality: 80 })
+    .toBuffer()
+    .catch(() => {
+      throw new Error("Invalid photo");
+    });
+  const { url } = await put(`members/${id}.webp`, optimized, { access: "public", addRandomSuffix: true, contentType: "image/webp" });
   await ref.update({ photoUrl: url });
   await deleteMemberPhoto(member.get("photoUrl"));
   updateTag(MEMBERS_TAG);
@@ -93,7 +102,7 @@ export async function reorderMembers(idToken: string, ids: string[]): Promise<vo
   updateTag(MEMBERS_TAG);
 }
 
-const MEMBER_PHOTO_TYPES: Record<string, string> = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp", "image/avif": "avif" };
+const MEMBER_PHOTO_TYPES = new Set(["image/jpeg", "image/png", "image/webp", "image/avif"]);
 
 async function deleteMemberPhoto(url: unknown): Promise<void> {
   if (typeof url !== "string" || !url) return;

@@ -6,7 +6,7 @@ import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "rea
 import { onAuthStateChanged, signInWithCustomToken, signOut, type User } from "firebase/auth";
 import { getFirebaseAuth } from "@/lib/firebase";
 import { Logo } from "@/components/logo";
-import { listMembers, MEMBER_NAME_MAX_LENGTH, MEMBER_PHOTO_MAX_BYTES, MEMBER_POSITION_MAX_LENGTH, normalizeMemberDetails, type MemberDetails, type MemberProfile } from "@/lib/members";
+import { listMembers, memberPhotoUrl, MEMBER_NAME_MAX_LENGTH, MEMBER_PHOTO_HEIGHT, MEMBER_PHOTO_WIDTH, MEMBER_POSITION_MAX_LENGTH, MEMBER_WEBSITE_MAX_LENGTH, normalizeMemberDetails, type MemberDetails, type MemberProfile } from "@/lib/members";
 import { listRepositories, parseRepository } from "@/lib/repositories";
 import { isValidDiscordWebhookUrl } from "@/lib/discord";
 import { addMember, addRepository, deleteContactMessage, hasDiscordWebhook, listContactMessages, removeMember, removeRepository, reorderMembers, saveDiscordWebhook, signInHeadAdmin, updateMember, uploadMemberPhoto, verifyHeadAdmin, type ContactMessage } from "@/app/admin/actions";
@@ -391,7 +391,7 @@ function MembersManager({ user }: { user: User }) {
       ) : (
         <ul className="divide-y divide-zinc-200 dark:divide-zinc-800">
           {members.map((member, index) => (
-            <MemberRow key={`${member.id}:${member.name}:${member.position}:${member.linkedin}:${member.github}:${member.photoUrl}`} user={user} member={member} busy={busy} onRemove={() => mutate(async () => removeMember(await user.getIdToken(), member.id))} onMoveUp={index > 0 ? () => move(index, -1) : undefined} onMoveDown={index < members.length - 1 ? () => move(index, 1) : undefined} />
+            <MemberRow key={`${member.id}:${member.name}:${member.position}:${member.linkedin}:${member.github}:${member.website}:${member.photoUrl}`} user={user} member={member} busy={busy} onRemove={() => mutate(async () => removeMember(await user.getIdToken(), member.id))} onMoveUp={index > 0 ? () => move(index, -1) : undefined} onMoveDown={index < members.length - 1 ? () => move(index, 1) : undefined} />
           ))}
         </ul>
       )}
@@ -400,7 +400,7 @@ function MembersManager({ user }: { user: User }) {
 }
 
 function MemberRow({ user, member, busy, onRemove, onMoveUp, onMoveDown }: { user: User; member: MemberProfile; busy: boolean; onRemove: () => void; onMoveUp?: () => void; onMoveDown?: () => void }) {
-  const initial: MemberDetails = { name: member.name, position: member.position, linkedin: member.linkedin, github: member.github };
+  const initial: MemberDetails = { name: member.name, position: member.position, linkedin: member.linkedin, github: member.github, website: member.website };
   const [details, setDetails] = useState(initial);
   const [saved, setSaved] = useState(initial);
   const [photoUrl, setPhotoUrl] = useState(member.photoUrl);
@@ -408,9 +408,9 @@ function MemberRow({ user, member, busy, onRemove, onMoveUp, onMoveDown }: { use
   const [uploading, setUploading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const photoInput = useRef<HTMLInputElement>(null);
+  const avatarUrl = memberPhotoUrl({ photoUrl, github: saved.github });
   const dirty = (Object.keys(details) as (keyof MemberDetails)[]).some((key) => details[key] !== saved[key]);
-  const avatarUrl = photoUrl || (saved.github ? `https://avatars.githubusercontent.com/${saved.github}?s=64` : "");
-
+  
   function change(key: keyof MemberDetails, value: string) {
     setDetails((current) => ({ ...current, [key]: value }));
     setStatus("idle");
@@ -420,7 +420,7 @@ function MemberRow({ user, member, busy, onRemove, onMoveUp, onMoveDown }: { use
     event.preventDefault();
     const next = normalizeMemberDetails(details);
     if (!next) {
-      setError("Check the name, position, LinkedIn username and GitHub username.");
+      setError("Check the name, position, LinkedIn username, GitHub username and website.");
       return;
     }
     setError(null);
@@ -438,18 +438,17 @@ function MemberRow({ user, member, busy, onRemove, onMoveUp, onMoveDown }: { use
 
   async function handlePhoto(file: File | undefined) {
     if (!file) return;
-    if (file.size > MEMBER_PHOTO_MAX_BYTES) {
-      setError("Use a photo under 4 MB.");
-      return;
-    }
     setError(null);
     setUploading(true);
     try {
+      const photo = await shrinkPhoto(file).catch(() => {
+        throw new Error("unreadable");
+      });
       const formData = new FormData();
-      formData.append("photo", file);
+      formData.append("photo", photo, "photo.jpg");
       setPhotoUrl(await uploadMemberPhoto(await user.getIdToken(), member.id, formData));
-    } catch {
-      setError("Could not upload the photo. Use a JPG, PNG, WebP or AVIF under 4 MB.");
+    } catch (uploadError) {
+      setError(uploadError instanceof Error && uploadError.message === "unreadable" ? "Could not read this photo. Try saving it as a JPG or PNG first." : "Could not upload the photo. Try again.");
     } finally {
       setUploading(false);
       if (photoInput.current) photoInput.current.value = "";
@@ -481,7 +480,7 @@ function MemberRow({ user, member, busy, onRemove, onMoveUp, onMoveDown }: { use
               <path d="m6 9 6 6 6-6" />
             </Icon>
           </button>
-          <input ref={photoInput} type="file" accept="image/jpeg,image/png,image/webp,image/avif" className="hidden" onChange={(event) => handlePhoto(event.target.files?.[0])} />
+          <input ref={photoInput} type="file" accept="image/*" className="hidden" onChange={(event) => handlePhoto(event.target.files?.[0])} />
           <button type="button" disabled={uploading} onClick={() => photoInput.current?.click()} className="rounded-md px-2 py-1 text-sm font-medium text-zinc-600 transition-colors hover:bg-zinc-100 disabled:opacity-50 dark:text-zinc-400 dark:hover:bg-zinc-800">
             {uploading ? "Uploading…" : photoUrl ? "Change photo" : "Upload photo"}
           </button>
@@ -506,6 +505,10 @@ function MemberRow({ user, member, busy, onRemove, onMoveUp, onMoveDown }: { use
         <label className="flex flex-col gap-1 text-xs font-medium text-zinc-500">
           GitHub username
           <input placeholder="GitHub username" value={details.github} onChange={(event) => change("github", event.target.value)} className={inputClass} />
+        </label>
+        <label className="flex flex-col gap-1 text-xs font-medium text-zinc-500 sm:col-span-2">
+          Website
+          <input inputMode="url" autoComplete="url" placeholder="Website" value={details.website} maxLength={MEMBER_WEBSITE_MAX_LENGTH} onChange={(event) => change("website", event.target.value)} className={inputClass} />
         </label>
         <div className="flex items-center justify-end gap-3 sm:col-span-2">
           {error && <p className="mr-auto text-sm text-red-600 dark:text-red-400">{error}</p>}
@@ -695,6 +698,17 @@ function WebhookSettings({ user }: { user: User }) {
       </dialog>
     </>
   );
+}
+
+async function shrinkPhoto(file: File): Promise<Blob> {
+  const bitmap = await createImageBitmap(file, { imageOrientation: "from-image" });
+  const scale = Math.min(1, Math.max(MEMBER_PHOTO_WIDTH / bitmap.width, MEMBER_PHOTO_HEIGHT / bitmap.height));
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.round(bitmap.width * scale);
+  canvas.height = Math.round(bitmap.height * scale);
+  canvas.getContext("2d")?.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+  bitmap.close();
+  return new Promise((resolve, reject) => canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error("Could not encode photo"))), "image/jpeg", 0.92));
 }
 
 function formatRepository(fullName: string): string {

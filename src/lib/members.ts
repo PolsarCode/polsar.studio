@@ -18,8 +18,10 @@ export function isValidMemberId(id: unknown): id is string {
 export const MEMBER_NAME_MAX_LENGTH = 80;
 export const MEMBER_POSITION_MAX_LENGTH = 60;
 export const MEMBER_PHOTO_MAX_BYTES = 4 * 1024 * 1024;
+export const MEMBER_PHOTO_WIDTH = 1080;
+export const MEMBER_PHOTO_HEIGHT = 1350;
 
-export type MemberDetails = { name: string; position: string; linkedin: string; github: string };
+export type MemberDetails = { name: string; position: string; linkedin: string; github: string; website: string };
 
 export type MemberProfile = MemberDetails & { id: string; photoUrl: string };
 
@@ -57,17 +59,41 @@ export function normalizeGithubLogin(input: unknown): string | null {
   return isValidGithubLogin(login) ? login : null;
 }
 
+export const MEMBER_WEBSITE_MAX_LENGTH = 200;
+
+export function normalizeWebsite(input: unknown): string | null {
+  if (typeof input !== "string") return null;
+  const trimmed = input.trim();
+  if (!trimmed) return "";
+  if (trimmed.length > MEMBER_WEBSITE_MAX_LENGTH) return null;
+  try {
+    const url = new URL(/^[a-z][a-z\d+.-]*:/i.test(trimmed) ? trimmed : `https://${trimmed}`);
+    return (url.protocol === "https:" || url.protocol === "http:") && url.hostname.includes(".") ? url.href : null;
+  } catch {
+    return null;
+  }
+}
+
 export function normalizeMemberDetails(details: Partial<Record<keyof MemberDetails, unknown>>): MemberDetails | null {
   const name = normalizeMemberName(details.name);
   const position = normalizeMemberPosition(details.position ?? "");
   const linkedin = normalizeLinkedinUsername(details.linkedin ?? "");
   const github = normalizeGithubLogin(details.github ?? "");
-  if (name === null || position === null || linkedin === null || github === null) return null;
-  return { name, position, linkedin, github };
+  const website = normalizeWebsite(details.website ?? "");
+  if (name === null || position === null || linkedin === null || github === null || website === null) return null;
+  return { name, position, linkedin, github, website };
 }
 
 export function linkedinProfileUrl(username: string): string {
   return `https://www.linkedin.com/in/${username}`;
+}
+
+export function githubProfileUrl(login: string): string {
+  return `https://github.com/${login}`;
+}
+
+export function memberPhotoUrl({ photoUrl, github }: Pick<MemberProfile, "photoUrl" | "github">): string {
+  return photoUrl || (github ? `https://avatars.githubusercontent.com/${github}` : "");
 }
 
 export async function listMembers(): Promise<MemberProfile[]> {
@@ -80,6 +106,7 @@ export async function listMembers(): Promise<MemberProfile[]> {
     position: normalizeMemberPosition(member.get("position")) ?? "",
     linkedin: normalizeLinkedinUsername(member.get("linkedin") ?? "") ?? "",
     github: normalizeGithubLogin(member.get("github") ?? member.get("login") ?? "") ?? "",
+    website: normalizeWebsite(member.get("website") ?? "") ?? "",
     photoUrl: typeof member.get("photoUrl") === "string" ? member.get("photoUrl") : "",
   }));
 }
