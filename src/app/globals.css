@@ -67,6 +67,11 @@ h3 {
   letter-spacing: -0.01em;
 }
 
+.chat-tilt {
+  transform: rotateX(var(--rx, 8deg)) rotateY(var(--ry, -14deg));
+  transition: transform 600ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
 @layer components {
   .eyebrow {
     display: inline-flex;
@@ -181,6 +186,11 @@ h3 {
   to { opacity: 1; transform: none; }
 }
 
+@keyframes chat-sway {
+  0% { transform: rotateY(-4deg) translateY(0); }
+  100% { transform: rotateY(4deg) translateY(-12px); }
+}
+
 @keyframes ticker {
   from { transform: translateX(0); }
   to { transform: translateX(-50%); }
@@ -202,6 +212,7 @@ h3 {
   .drift-slow { animation-duration: 32s; }
   .pastel-cycle { animation: pastel-cycle 16s ease-in-out infinite; }
   .ticker { animation: ticker 40s linear infinite; }
+  .chat-sway { animation: chat-sway 7s ease-in-out infinite alternate; }
   .enter { animation: enter 700ms cubic-bezier(0.2, 0.8, 0.2, 1) var(--delay, 0ms) both; }
 
   @supports (animation-timeline: view()) {

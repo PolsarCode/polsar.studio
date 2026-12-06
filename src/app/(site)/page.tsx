@@ -1,30 +1,10 @@
 import Link from "next/link";
-import { getMembers, MemberGrid, MemberPortrait } from "@/components/members";
+import { ChatDemo } from "@/components/chat-demo";
+import { MemberGrid } from "@/components/members";
 import { Blobs, CallToAction, Marquee } from "@/components/page-blocks";
 import { RepositoryGrid } from "@/components/repositories";
 import { Eyebrow, SectionHeading } from "@/components/section-heading";
 import { SERVICES, STEPS } from "@/lib/site-content";
-
-async function HeroMosaic() {
-  const members = (await getMembers()).slice(0, 3);
-  const [first, second, third] = members;
-  return (
-    <div aria-hidden="true" className="enter mx-auto grid aspect-square w-full max-w-md grid-cols-3 grid-rows-3 gap-3 [--delay:200ms] sm:gap-4 lg:mx-0 lg:max-w-xl">
-      <div className="pastel-cycle relative col-span-2 row-span-2 overflow-hidden rounded-[2rem] bg-sky sm:rounded-[2.5rem]">
-        <div className="drift-b absolute -right-10 -bottom-10 size-2/3 rounded-full bg-white/35" />
-        {first && <MemberPortrait member={first} className="absolute top-1/2 left-1/2 size-[58%] -translate-x-1/2 -translate-y-1/2 text-4xl sm:text-6xl" />}
-      </div>
-      <div className="rounded-tl-[100%] bg-coral" />
-      <div className="relative overflow-hidden rounded-full bg-mint">
-        {second && <MemberPortrait member={second} className="absolute inset-[14%] size-[72%] text-xl sm:text-3xl" />}
-      </div>
-      <div className="drift-b rounded-[2rem] bg-sun" />
-      <div className="relative col-start-3 row-start-3 overflow-hidden rounded-[2rem] rounded-br-[100%] bg-grape">
-        {third && <MemberPortrait member={third} className="absolute top-[14%] left-[14%] size-[60%] text-xl sm:text-3xl" />}
-      </div>
-    </div>
-  );
-}
 
 export default function Home() {
   return (
@@ -49,7 +29,7 @@ export default function Home() {
               </Link>
             </div>
           </div>
-          <HeroMosaic />
+          <ChatDemo />
         </div>
       </section>
 

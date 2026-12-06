@@ -60,12 +60,14 @@ export async function RepositoryGrid({ limit }: { limit?: number }) {
                     </li>
                   ))}
                 </ul>
-                <p className="mt-auto flex flex-wrap gap-x-4 gap-y-1 border-t border-line pt-4 text-sm text-muted">
-                  {repository.language && <span>{repository.language}</span>}
-                  <span>★ {repository.stars}</span>
-                  <span>{details.forks} forks</span>
-                  <span className="ml-auto">{details.updated}</span>
-                </p>
+                <div className="mt-auto border-t border-line pt-4 text-sm text-muted">
+                  <p className="flex flex-wrap gap-x-4 gap-y-1">
+                    {repository.language && <span>{repository.language}</span>}
+                    <span>★ {repository.stars}</span>
+                    <span>{details.forks} forks</span>
+                  </p>
+                  <p className="mt-1.5 text-xs">{details.updated}</p>
+                </div>
               </div>
             </a>
           </li>

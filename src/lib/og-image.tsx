@@ -9,9 +9,75 @@ const LOGO_PATHS = {
   bar: "M205 213.5H239.5V251.5L136 346V281.5Z",
 };
 
-const geistSemiBold = await readFile(join(process.cwd(), "assets/Geist-SemiBold.ttf"));
+const COLORS = {
+  background: "#fbf8f3",
+  foreground: "#2e2925",
+  muted: "#73695f",
+  line: "#e9e1d6",
+  ink: "#101f36",
+  brand: "#2c68f1",
+  sky: "#c8dcf4",
+  mint: "#cbe9d6",
+  grape: "#ddd3f1",
+  coral: "#f7d3c3",
+  sun: "#f6e6ae",
+  rose: "#f3cfd8",
+};
 
-export function renderOgImage({ eyebrow, headline, highlight }: { eyebrow: string; headline: string; highlight: string }) {
+type Pastel = "sky" | "mint" | "grape" | "coral" | "sun" | "rose";
+
+export const OG_PALETTES: Record<string, [Pastel, Pastel, Pastel, Pastel, Pastel]> = {
+  home: ["sky", "coral", "mint", "sun", "grape"],
+  services: ["sky", "mint", "rose", "grape", "sun"],
+  approach: ["mint", "sun", "sky", "coral", "grape"],
+  team: ["rose", "grape", "mint", "sky", "coral"],
+  openSource: ["sun", "coral", "sky", "mint", "rose"],
+  contact: ["grape", "sun", "sky", "rose", "mint"],
+};
+
+const [geistSemiBold, frauncesMedium, frauncesMediumItalic] = await Promise.all([
+  readFile(join(process.cwd(), "assets/Geist-SemiBold.ttf")),
+  readFile(join(process.cwd(), "assets/Fraunces-Medium.woff")),
+  readFile(join(process.cwd(), "assets/Fraunces-MediumItalic.woff")),
+]);
+
+function LogoMark({ size, color = COLORS.ink }: { size: number; color?: string }) {
+  return (
+    <svg width={size} height={size * (232 / 256.5)} viewBox="104 116 256.5 232">
+      <path fill={color} d={LOGO_PATHS.shape} />
+      <path fill={COLORS.brand} d={LOGO_PATHS.bar} />
+    </svg>
+  );
+}
+
+function Mosaic({ palette }: { palette: [Pastel, Pastel, Pastel, Pastel, Pastel] }) {
+  const tile = 132;
+  const gap = 14;
+  const big = tile * 2 + gap;
+  const [first, second, third, fourth, fifth] = palette.map((name) => COLORS[name]);
+  const at = (column: number, row: number) => ({ position: "absolute" as const, left: column * (tile + gap), top: row * (tile + gap) });
+  return (
+    <div style={{ position: "relative", display: "flex", width: big + gap + tile, height: big + gap + tile }}>
+      <div style={{ ...at(0, 0), width: big, height: big, borderRadius: 44, backgroundColor: first, display: "flex", alignItems: "center", justifyContent: "center", overflow: "hidden" }}>
+        <div style={{ position: "absolute", right: -60, bottom: -60, width: 200, height: 200, borderRadius: 999, backgroundColor: "rgba(255,255,255,0.4)", display: "flex" }} />
+        <div style={{ position: "absolute", left: -30, top: -30, width: 110, height: 110, borderRadius: 999, backgroundColor: "rgba(255,255,255,0.3)", display: "flex" }} />
+        <div style={{ width: 150, height: 150, borderRadius: 999, backgroundColor: "rgba(255,255,255,0.75)", display: "flex", alignItems: "center", justifyContent: "center" }}>
+          <LogoMark size={86} />
+        </div>
+      </div>
+      <div style={{ ...at(2, 0), width: tile, height: tile, borderTopLeftRadius: tile, backgroundColor: second, display: "flex" }} />
+      <div style={{ ...at(2, 1), width: tile, height: tile, borderRadius: 999, backgroundColor: third, display: "flex", alignItems: "center", justifyContent: "center" }}>
+        <div style={{ width: 52, height: 52, borderRadius: 999, backgroundColor: "rgba(255,255,255,0.6)", display: "flex" }} />
+      </div>
+      <div style={{ ...at(0, 2), width: tile, height: tile, borderRadius: 36, backgroundColor: fourth, display: "flex", transform: "rotate(-8deg)" }} />
+      <div style={{ ...at(1, 2), width: tile, height: tile, borderRadius: 999, borderTopLeftRadius: 0, backgroundColor: fifth, display: "flex" }} />
+      <div style={{ ...at(2, 2), width: tile, height: tile, borderRadius: 36, borderBottomRightRadius: tile, backgroundColor: second, display: "flex", opacity: 0.7 }} />
+    </div>
+  );
+}
+
+export function renderOgImage({ eyebrow, headline, highlight, palette = OG_PALETTES.home }: { eyebrow: string; headline: string; highlight: string; palette?: [Pastel, Pastel, Pastel, Pastel, Pastel] }) {
+  const accent = COLORS[palette[0]];
   return new ImageResponse(
     (
       <div
@@ -19,51 +85,48 @@ export function renderOgImage({ eyebrow, headline, highlight }: { eyebrow: strin
           width: "100%",
           height: "100%",
           display: "flex",
-          flexDirection: "column",
-          justifyContent: "space-between",
-          padding: "72px 80px",
-          backgroundColor: "#fbf8f3",
-          color: "#2e2925",
-          fontFamily: "Geist",
           position: "relative",
+          backgroundColor: COLORS.background,
+          backgroundImage: `radial-gradient(circle at 0% 0%, ${accent} 0%, ${accent}00 42%), radial-gradient(circle at 55% 125%, ${COLORS[palette[4]]} 0%, ${COLORS[palette[4]]}00 38%)`,
+          color: COLORS.foreground,
+          fontFamily: "Geist",
         }}
       >
-        <div style={{ position: "absolute", top: -140, right: -120, width: 520, height: 520, borderRadius: 999, backgroundColor: "#ddd3f1", display: "flex" }} />
-        <div style={{ position: "absolute", bottom: -160, right: 220, width: 340, height: 340, borderRadius: 120, backgroundColor: "#cbe9d6", display: "flex" }} />
-        <div style={{ position: "absolute", top: 90, right: 330, width: 120, height: 120, borderRadius: 999, backgroundColor: "#f6e6ae", display: "flex" }} />
-        <div style={{ position: "absolute", bottom: 60, right: 60, width: 150, height: 150, borderTopLeftRadius: 150, backgroundColor: "#f7d3c3", display: "flex" }} />
+        <div style={{ display: "flex", flexDirection: "column", justifyContent: "space-between", width: 740, padding: "60px 0 56px 72px" }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 16 }}>
+            <LogoMark size={52} />
+            <div style={{ fontFamily: "Fraunces", fontSize: 32 }}>Polsar Studio</div>
+          </div>
 
-        <div style={{ display: "flex", alignItems: "center", gap: 20 }}>
-          <svg width="64" height="58" viewBox="104 116 256.5 232">
-            <path fill="#101f36" d={LOGO_PATHS.shape} />
-            <path fill="#2c68f1" d={LOGO_PATHS.bar} />
-          </svg>
-          <div style={{ fontSize: 36, letterSpacing: -0.5 }}>Polsar Studio</div>
+          <div style={{ display: "flex", flexDirection: "column", gap: 26 }}>
+            <div style={{ display: "flex", alignItems: "center", gap: 14, fontSize: 20, letterSpacing: 4, textTransform: "uppercase", color: COLORS.muted }}>
+              <div style={{ width: 18, height: 18, borderRadius: 999, backgroundColor: accent, border: "1.5px solid rgba(46,41,37,0.25)", display: "flex" }} />
+              {eyebrow}
+            </div>
+            <div style={{ display: "flex", flexDirection: "column", fontFamily: "Fraunces", fontSize: 66, lineHeight: 1.06, letterSpacing: -1.5 }}>
+              <span>{headline}</span>
+              <span style={{ fontStyle: "italic", backgroundImage: `linear-gradient(transparent 62%, ${COLORS[palette[3]]} 62%, ${COLORS[palette[3]]} 92%, transparent 92%)`, alignSelf: "flex-start", padding: "0 6px", marginLeft: -6 }}>{highlight}</span>
+            </div>
+          </div>
+
+          <div style={{ display: "flex", alignItems: "center", gap: 18, fontSize: 20, color: COLORS.muted }}>
+            <div style={{ display: "flex", padding: "10px 22px", borderRadius: 999, backgroundColor: COLORS.foreground, color: COLORS.background }}>polsar.studio</div>
+            <span>AI products · Agents · Automation</span>
+          </div>
         </div>
 
-        <div style={{ display: "flex", flexDirection: "column", gap: 28 }}>
-          <div style={{ display: "flex", alignItems: "center", gap: 14, fontSize: 24, letterSpacing: 3, textTransform: "uppercase", color: "#73695f" }}>
-            <div style={{ width: 16, height: 16, borderRadius: 999, backgroundColor: "#c8dcf4", border: "1px solid rgba(46,41,37,0.2)" }} />
-            {eyebrow}
-          </div>
-          <div style={{ display: "flex", flexWrap: "wrap", fontSize: 80, lineHeight: 1.1, letterSpacing: -2.5, maxWidth: 900 }}>
-            <span>{headline}&nbsp;</span>
-            <span style={{ backgroundColor: "#f6e6ae", borderRadius: 24, padding: "0 16px" }}>{highlight}</span>
-          </div>
-        </div>
-
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: 26, color: "#73695f" }}>
-          <div style={{ display: "flex", gap: 28 }}>
-            <span>Products</span>
-            <span>·</span>
-            <span>Agents</span>
-            <span>·</span>
-            <span>Automation</span>
-          </div>
-          <div style={{ color: "#2e2925", marginRight: 260 }}>polsar.studio</div>
+        <div style={{ display: "flex", flex: 1, alignItems: "center", justifyContent: "center", paddingRight: 36 }}>
+          <Mosaic palette={palette} />
         </div>
       </div>
     ),
-    { ...OG_IMAGE_SIZE, fonts: [{ name: "Geist", data: geistSemiBold, style: "normal", weight: 600 }] },
+    {
+      ...OG_IMAGE_SIZE,
+      fonts: [
+        { name: "Geist", data: geistSemiBold, style: "normal", weight: 600 },
+        { name: "Fraunces", data: frauncesMedium, style: "normal", weight: 500 },
+        { name: "Fraunces", data: frauncesMediumItalic, style: "italic", weight: 500 },
+      ],
+    },
   );
 }
