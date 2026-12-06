@@ -1,24 +1,26 @@
 import Image from "next/image";
 import { cacheLife, cacheTag } from "next/cache";
 import { getGithubMember, type GithubMember } from "@/lib/github";
-import { listMemberLogins, MEMBERS_TAG } from "@/lib/members";
+import { listMembers, MEMBERS_TAG, type MemberProfile } from "@/lib/members";
 import { PLACEHOLDER_MEMBERS } from "@/lib/placeholder-content";
 
 const TILE_COLORS = ["bg-sky", "bg-mint", "bg-grape", "bg-coral", "bg-sun", "bg-rose"];
 
-async function getMemberLogins(): Promise<string[]> {
+export type Member = GithubMember & Omit<MemberProfile, "login">;
+
+async function getMemberProfiles(): Promise<MemberProfile[]> {
   "use cache";
   cacheTag(MEMBERS_TAG);
   cacheLife("hours");
   try {
-    return await listMemberLogins();
+    return await listMembers();
   } catch {
     return [];
   }
 }
 
-export async function getMembers(): Promise<GithubMember[]> {
-  const members = await Promise.all((await getMemberLogins()).map(getGithubMember));
+export async function getMembers(): Promise<Member[]> {
+  const members = await Promise.all((await getMemberProfiles()).map(async ({ login, position }) => ({ ...(await getGithubMember(login)), position })));
   return members.length > 0 ? members : PLACEHOLDER_MEMBERS;
 }
 
@@ -44,7 +46,8 @@ export async function MemberGrid({ limit }: { limit?: number }) {
                 )}
                 <div className="absolute inset-x-0 bottom-0 bg-linear-to-t from-black/75 via-black/45 to-transparent p-3 pt-16 text-white sm:p-5 sm:pt-24">
                   <p className="font-display text-lg leading-tight break-words underline-offset-4 group-hover:underline sm:text-2xl">{member.name}</p>
-                  {member.name.replace(/^@/, "").toLowerCase() !== member.login.toLowerCase() && <p className="mt-1 text-xs break-words text-white/80 sm:text-sm">@{member.login}</p>}
+                  {member.position && <p className="mt-1 text-xs font-medium break-words text-white/90 sm:text-sm">{member.position}</p>}
+                  {member.name.replace(/^@/, "").toLowerCase() !== member.login.toLowerCase() && <p className="mt-0.5 text-xs break-words text-white/75 sm:text-sm">@{member.login}</p>}
                   {member.location && <p className="mt-0.5 text-xs break-words text-white/70 sm:text-sm">{member.location}</p>}
                 </div>
               </div>

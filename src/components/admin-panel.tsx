@@ -2,14 +2,14 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { onAuthStateChanged, signInWithCustomToken, signOut, type User } from "firebase/auth";
 import { getFirebaseAuth } from "@/lib/firebase";
 import { Logo } from "@/components/logo";
-import { isValidGithubLogin, listMemberLogins } from "@/lib/members";
+import { isValidGithubLogin, listMembers, MEMBER_POSITION_MAX_LENGTH, normalizeMemberPosition, type MemberProfile } from "@/lib/members";
 import { listRepositories, parseRepository } from "@/lib/repositories";
 import { isValidDiscordWebhookUrl } from "@/lib/discord";
-import { addMember, addRepository, deleteContactMessage, hasDiscordWebhook, listContactMessages, removeMember, removeRepository, saveDiscordWebhook, signInHeadAdmin, verifyHeadAdmin, type ContactMessage } from "@/app/admin/actions";
+import { addMember, addRepository, deleteContactMessage, hasDiscordWebhook, listContactMessages, removeMember, removeRepository, saveDiscordWebhook, signInHeadAdmin, updateMember, verifyHeadAdmin, type ContactMessage } from "@/app/admin/actions";
 
 const inputClass = "h-9 rounded-md border border-zinc-300 bg-white px-3 text-sm outline-none transition-colors placeholder:text-zinc-400 focus:border-zinc-900 focus:ring-2 focus:ring-zinc-900/10 dark:border-zinc-700 dark:bg-zinc-950 dark:focus:border-zinc-300 dark:focus:ring-zinc-100/10";
 const primaryButtonClass = "inline-flex h-9 items-center justify-center rounded-md bg-zinc-900 px-4 text-sm font-medium text-white transition-colors hover:bg-zinc-700 disabled:opacity-50 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-zinc-300";
@@ -217,7 +217,7 @@ export function AdminPanel() {
             {tab === "contact" && <WebhookSettings user={user} />}
           </header>
           {tab === "members" && (
-            <ListManager key="members" user={user} title="Members" placeholder="GitHub username" emptyText="No members yet." load={listMemberLogins} parse={parseMember} invalidText="Enter a valid GitHub username." format={formatMember} avatarLogin={memberAvatarLogin} add={addMember} remove={removeMember} />
+            <MembersManager user={user} />
           )}
           {tab === "repositories" && (
             <ListManager key="repositories" user={user} title="Repositories" placeholder="owner/repository" emptyText="No repositories yet." load={listRepositories} parse={parseRepository} invalidText="Enter a repository like BosEriko/life." format={formatRepository} avatarLogin={repositoryAvatarLogin} add={addRepository} remove={removeRepository} />
@@ -241,9 +241,10 @@ type ListManagerProps = {
   avatarLogin: (item: string) => string;
   add: (idToken: string, item: string) => Promise<void>;
   remove: (idToken: string, item: string) => Promise<void>;
+  renderDetails?: (item: string) => ReactNode;
 };
 
-function ListManager({ user, title, placeholder, emptyText, load, parse, invalidText, format, avatarLogin, add, remove }: ListManagerProps) {
+function ListManager({ user, title, placeholder, emptyText, load, parse, invalidText, format, avatarLogin, add, remove, renderDetails }: ListManagerProps) {
   const [items, setItems] = useState<string[] | null>(null);
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
@@ -304,19 +305,93 @@ function ListManager({ user, title, placeholder, emptyText, load, parse, invalid
       ) : (
         <ul className="divide-y divide-zinc-200 dark:divide-zinc-800">
           {items.map((item) => (
-            <li key={item} className="flex items-center justify-between gap-4 px-5 py-3">
-              <a href={`https://github.com/${item}`} target="_blank" rel="noopener noreferrer" className="flex min-w-0 items-center gap-3 text-sm font-medium hover:underline">
-                <Image src={`https://avatars.githubusercontent.com/${avatarLogin(item)}?s=64`} alt="" width={32} height={32} className="size-8 shrink-0 rounded-full bg-zinc-100 dark:bg-zinc-800" />
-                <span className="min-w-0 break-words">{format(item)}</span>
-              </a>
-              <button type="button" disabled={busy} onClick={() => mutate(async () => remove(await user.getIdToken(), item))} className={dangerLinkClass}>
-                Remove
-              </button>
+            <li key={item} className="px-5 py-3">
+              <div className="flex items-center justify-between gap-4">
+                <a href={`https://github.com/${item}`} target="_blank" rel="noopener noreferrer" className="flex min-w-0 items-center gap-3 text-sm font-medium hover:underline">
+                  <Image src={`https://avatars.githubusercontent.com/${avatarLogin(item)}?s=64`} alt="" width={32} height={32} className="size-8 shrink-0 rounded-full bg-zinc-100 dark:bg-zinc-800" />
+                  <span className="min-w-0 break-words">{format(item)}</span>
+                </a>
+                <button type="button" disabled={busy} onClick={() => mutate(async () => remove(await user.getIdToken(), item))} className={dangerLinkClass}>
+                  Remove
+                </button>
+              </div>
+              {renderDetails?.(item)}
             </li>
           ))}
         </ul>
       )}
     </Card>
+  );
+}
+
+function MembersManager({ user }: { user: User }) {
+  const [profiles, setProfiles] = useState<Record<string, MemberProfile>>({});
+
+  const loadMembers = useCallback(async () => {
+    const members = await listMembers();
+    setProfiles(Object.fromEntries(members.map((member) => [member.login.toLowerCase(), member])));
+    return members.map((member) => member.login);
+  }, []);
+
+  return (
+    <ListManager
+      user={user}
+      title="Members"
+      placeholder="GitHub username"
+      emptyText="No members yet."
+      load={loadMembers}
+      parse={parseMember}
+      invalidText="Enter a valid GitHub username."
+      format={formatMember}
+      avatarLogin={memberAvatarLogin}
+      add={addMember}
+      remove={removeMember}
+      renderDetails={(login) => {
+        const profile = profiles[login.toLowerCase()];
+        return <MemberDetailsForm key={`${login}:${profile?.position ?? ""}`} user={user} login={login} initialPosition={profile?.position ?? ""} />;
+      }}
+    />
+  );
+}
+
+function MemberDetailsForm({ user, login, initialPosition }: { user: User; login: string; initialPosition: string }) {
+  const [position, setPosition] = useState(initialPosition);
+  const [saved, setSaved] = useState(initialPosition);
+  const [status, setStatus] = useState<"idle" | "saving" | "saved">("idle");
+  const [error, setError] = useState<string | null>(null);
+  const dirty = position !== saved;
+
+  async function handleSave(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const nextPosition = normalizeMemberPosition(position);
+    if (nextPosition === null) {
+      setError(`Keep the position under ${MEMBER_POSITION_MAX_LENGTH} characters.`);
+      return;
+    }
+    setError(null);
+    setStatus("saving");
+    try {
+      await updateMember(await user.getIdToken(), login, nextPosition);
+      setPosition(nextPosition);
+      setSaved(nextPosition);
+      setStatus("saved");
+    } catch {
+      setStatus("idle");
+      setError("Could not save. Try again.");
+    }
+  }
+
+  return (
+    <form onSubmit={handleSave} className="mt-3 grid gap-2 pl-11 sm:grid-cols-[1fr_auto] sm:items-end">
+      <label className="flex flex-col gap-1 text-xs font-medium text-zinc-500">
+        Position
+        <input value={position} maxLength={MEMBER_POSITION_MAX_LENGTH} placeholder="Founder" onChange={(event) => { setPosition(event.target.value); setStatus("idle"); }} className={inputClass} />
+      </label>
+      <button type="submit" disabled={!dirty || status === "saving"} className={secondaryButtonClass}>
+        {status === "saving" ? "Saving…" : status === "saved" && !dirty ? "Saved" : "Save"}
+      </button>
+      {error && <p className="text-sm text-red-600 sm:col-span-2 dark:text-red-400">{error}</p>}
+    </form>
   );
 }
 

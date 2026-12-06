@@ -4,7 +4,7 @@ import { FieldValue } from "firebase-admin/firestore";
 import { updateTag } from "next/cache";
 import { isHeadAdmin } from "@/lib/admin";
 import { getAdminAuth, getAdminDb } from "@/lib/firebase-admin";
-import { isValidGithubLogin, MEMBERS_TAG } from "@/lib/members";
+import { isValidGithubLogin, MEMBERS_TAG, normalizeMemberPosition } from "@/lib/members";
 import { parseRepository, repositoryDocId, REPOSITORIES_TAG } from "@/lib/repositories";
 import { isValidDiscordWebhookUrl } from "@/lib/discord";
 import { getDiscordWebhookUrl, setDiscordWebhookUrl } from "@/lib/settings";
@@ -39,6 +39,15 @@ export async function addMember(idToken: string, login: string): Promise<void> {
   await assertHeadAdmin(idToken);
   if (!isValidGithubLogin(login)) throw new Error("Invalid GitHub username");
   await getAdminDb().doc(`members/${login.toLowerCase()}`).create({ login, createdAt: FieldValue.serverTimestamp() });
+  updateTag(MEMBERS_TAG);
+}
+
+export async function updateMember(idToken: string, login: string, position: string): Promise<void> {
+  await assertHeadAdmin(idToken);
+  if (!isValidGithubLogin(login)) throw new Error("Invalid GitHub username");
+  const normalizedPosition = normalizeMemberPosition(position);
+  if (normalizedPosition === null) throw new Error("Invalid position");
+  await getAdminDb().doc(`members/${login.toLowerCase()}`).update({ position: normalizedPosition, tags: FieldValue.delete() });
   updateTag(MEMBERS_TAG);
 }
 
