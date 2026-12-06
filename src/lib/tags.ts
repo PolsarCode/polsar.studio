@@ -7,7 +7,7 @@ export const TAG_NAME_MAX_LENGTH = 40;
 const TAG_ID_PATTERN = /^[A-Za-z0-9_-]{1,128}$/;
 const MAX_TAGS_PER_ITEM = 50;
 
-export type Tag = { id: string; name: string };
+export type Tag = { id: string; name: string; locked: boolean };
 
 export function isValidTagId(id: unknown): id is string {
   return typeof id === "string" && TAG_ID_PATTERN.test(id);
@@ -36,5 +36,5 @@ export function resolveTagNames(tagIds: string[], tags: Tag[]): string[] {
 
 export async function listTags(): Promise<Tag[]> {
   const snapshot = await getDocs(query(collection(getFirebaseDb(), "tags"), orderBy("createdAt")));
-  return snapshot.docs.map((tag) => ({ id: tag.id, name: normalizeTagName(tag.get("name")) ?? "" })).filter((tag) => tag.name);
+  return snapshot.docs.map((tag) => ({ id: tag.id, name: normalizeTagName(tag.get("name")) ?? "", locked: tag.get("locked") === true })).filter((tag) => tag.name);
 }

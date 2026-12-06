@@ -141,6 +141,8 @@ export async function removeTag(idToken: string, id: string): Promise<void> {
   await assertHeadAdmin(idToken);
   if (!isValidTagId(id)) throw new Error("Invalid tag");
   const db = getAdminDb();
+  const tag = await db.doc(`tags/${id}`).get();
+  if (tag.get("locked") === true) throw new Error("Tag is locked");
   const batch = db.batch();
   for (const collectionName of ["members", "repositories"]) {
     const tagged = await db.collection(collectionName).where("tagIds", "array-contains", id).get();

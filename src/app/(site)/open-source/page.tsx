@@ -17,7 +17,7 @@ export default function OpenSourcePage() {
     <main className="flex-1">
       <PageHero eyebrow="Open source" accent="sun" colors={["bg-sun", "bg-coral", "bg-sky"]} title="Built in the open" description="Products and apps we've built and shipped. The code is on GitHub, so you can see exactly how we work." />
       <section className="mx-auto max-w-7xl px-6 py-16 sm:py-32">
-        <RepositoryGrid />
+        <RepositoryGrid filterable />
       </section>
       <CallToAction />
     </main>

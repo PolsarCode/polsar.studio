@@ -759,7 +759,7 @@ function TagsManager({ user }: { user: User }) {
           {tags.map((tag) => (
             <li key={tag.id} className="flex items-center justify-between gap-4 px-5 py-3">
               <span className="min-w-0 text-sm font-medium break-words">{tag.name}</span>
-              <button type="button" disabled={busy} onClick={() => handleRemove(tag)} className={dangerLinkClass}>
+              <button type="button" disabled={busy || tag.locked} title={tag.locked ? "Built-in tags can't be deleted" : undefined} onClick={() => handleRemove(tag)} className={`${dangerLinkClass} disabled:cursor-not-allowed disabled:text-zinc-400 disabled:hover:bg-transparent dark:disabled:text-zinc-600`}>
                 Remove
               </button>
             </li>

@@ -5,6 +5,7 @@ import { PLACEHOLDER_MEMBERS } from "@/lib/placeholder-content";
 import { getCachedTags } from "@/lib/cached-tags";
 import { resolveTagNames } from "@/lib/tags";
 import { TagList } from "@/components/tag-list";
+import { TagFilter } from "@/components/tag-filter";
 
 const TILE_COLORS = ["bg-sky", "bg-mint", "bg-grape", "bg-coral", "bg-sun", "bg-rose"];
 
@@ -40,41 +41,44 @@ function initials(name: string) {
   return name.split(/\s+/).map((part) => part[0]).slice(0, 2).join("").toUpperCase();
 }
 
-export async function MemberGrid({ limit }: { limit?: number }) {
+export async function MemberGrid({ limit, filterable = false }: { limit?: number; filterable?: boolean }) {
   const members = (await getMembers()).slice(0, limit);
-  return (
-    <ul className="grid grid-cols-2 gap-x-4 gap-y-10 sm:gap-x-6 sm:gap-y-12 lg:grid-cols-4">
-      {members.map((member, index) => {
-        return (
-          <li key={member.id} className="scroll-rise min-w-0">
-            <div className="group flex h-full flex-col">
-              <div className={`relative aspect-[4/5] overflow-hidden rounded-3xl ${member.avatarUrl ? "bg-line" : TILE_COLORS[index % TILE_COLORS.length]}`}>
-                {member.avatarUrl ? (
-                  <Image src={member.avatarUrl} alt={member.name} fill sizes="(min-width: 1024px) 20rem, 50vw" className="object-cover transition duration-500 group-hover:scale-105" />
-                ) : (
-                  <div role="img" aria-label={member.name} className="flex size-full justify-center pt-[24%] font-display text-5xl text-[#2e2925] sm:text-6xl">
-                    {initials(member.name)}
-                  </div>
-                )}
-                <div className="absolute inset-x-0 bottom-0 bg-linear-to-t from-black/75 via-black/45 to-transparent p-3 pt-16 text-white sm:p-5 sm:pt-24">
-                  <p className="font-display text-lg leading-tight break-words sm:text-2xl">{member.name}</p>
-                  {member.position && <p className="mt-1 text-xs font-medium break-words text-white/90 sm:text-sm">{member.position}</p>}
-                  <TagList tags={member.tags} tone="overlay" className="mt-2" />
-                  {(member.linkedinUrl || member.githubUrl || member.websiteUrl) && (
-                    <div className="mt-2 flex gap-1.5 sm:mt-3 sm:gap-2">
-                      {member.linkedinUrl && <SocialLink href={member.linkedinUrl} label={`${member.name} on LinkedIn`} icon={LINKEDIN_ICON} />}
-                      {member.githubUrl && <SocialLink href={member.githubUrl} label={`${member.name} on GitHub`} icon={GITHUB_ICON} />}
-                      {member.websiteUrl && <SocialLink href={member.websiteUrl} label={`${member.name}'s website`} icon={WEBSITE_ICON} outline />}
-                    </div>
-                  )}
-                </div>
+  const cards = members.map((member, index) => {
+    return (
+      <li key={member.id} className="scroll-rise min-w-0">
+        <div className="group flex h-full flex-col">
+          <div className={`relative aspect-[4/5] overflow-hidden rounded-3xl ${member.avatarUrl ? "bg-line" : TILE_COLORS[index % TILE_COLORS.length]}`}>
+            {member.avatarUrl ? (
+              <Image src={member.avatarUrl} alt={member.name} fill sizes="(min-width: 1024px) 20rem, 50vw" className="object-cover transition duration-500 group-hover:scale-105" />
+            ) : (
+              <div role="img" aria-label={member.name} className="flex size-full justify-center pt-[24%] font-display text-5xl text-[#2e2925] sm:text-6xl">
+                {initials(member.name)}
               </div>
+            )}
+            <div className="absolute inset-x-0 bottom-0 bg-linear-to-t from-black/75 via-black/45 to-transparent p-3 pt-16 text-white sm:p-5 sm:pt-24">
+              <p className="font-display text-lg leading-tight break-words sm:text-2xl">{member.name}</p>
+              {member.position && <p className="mt-1 text-xs font-medium break-words text-white/90 sm:text-sm">{member.position}</p>}
+              <TagList tags={member.tags} tone="overlay" className="mt-2" />
+              {(member.linkedinUrl || member.githubUrl || member.websiteUrl) && (
+                <div className="mt-2 flex gap-1.5 sm:mt-3 sm:gap-2">
+                  {member.linkedinUrl && <SocialLink href={member.linkedinUrl} label={`${member.name} on LinkedIn`} icon={LINKEDIN_ICON} />}
+                  {member.githubUrl && <SocialLink href={member.githubUrl} label={`${member.name} on GitHub`} icon={GITHUB_ICON} />}
+                  {member.websiteUrl && <SocialLink href={member.websiteUrl} label={`${member.name}'s website`} icon={WEBSITE_ICON} outline />}
+                </div>
+              )}
             </div>
-          </li>
-        );
-      })}
-    </ul>
-  );
+          </div>
+        </div>
+      </li>
+    );
+  });
+  if (filterable) {
+    const order = (await getCachedTags()).map((tag) => tag.name);
+    const rank = (tag: string) => (order.includes(tag) ? order.indexOf(tag) : order.length);
+    const tags = [...new Set(members.flatMap((member) => member.tags))].sort((a, b) => rank(a) - rank(b));
+    return <TagFilter tags={tags} itemTags={members.map((member) => member.tags)} items={cards} className="grid grid-cols-2 gap-x-4 gap-y-10 sm:gap-x-6 sm:gap-y-12 lg:grid-cols-4" />;
+  }
+  return <ul className="grid grid-cols-2 gap-x-4 gap-y-10 sm:gap-x-6 sm:gap-y-12 lg:grid-cols-4">{cards}</ul>;
 }
 
 const LINKEDIN_ICON = "M20.447 20.452h-3.554v-5.569c0-1.328-.027-3.037-1.852-3.037-1.853 0-2.136 1.445-2.136 2.939v5.667H9.351V9h3.414v1.561h.046c.477-.9 1.637-1.85 3.37-1.85 3.601 0 4.267 2.37 4.267 5.455v6.286zM5.337 7.433a2.062 2.062 0 1 1 0-4.125 2.062 2.062 0 0 1 0 4.125zM7.119 20.452H3.555V9h3.564v11.452zM22.225 0H1.771C.792 0 0 .774 0 1.729v20.542C0 23.227.792 24 1.771 24h20.451C23.2 24 24 23.227 24 22.271V1.729C24 .774 23.2 0 22.222 0h.003z";
