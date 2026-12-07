@@ -76,9 +76,9 @@ export function RepositoryDetails({ name, owner, description, url, tags, members
                   </ul>
                 </section>
               )}
-              <div className="flex flex-wrap gap-2">
-                {[{ label: "View on GitHub", url }, ...(website ? [{ label: "Visit Website", url: website }] : [])].map((link) => (
-                  <a key={link.label} href={link.url} target="_blank" rel="noopener noreferrer" className="button">
+              <div className="flex flex-wrap items-center gap-x-2 gap-y-3">
+                {[...(website ? [{ label: "Visit Website", url: website, className: "button" }] : []), { label: "View on GitHub", url, className: website ? "inline-flex h-12 items-center gap-2 rounded-full px-6 text-[0.9375rem] font-semibold text-muted transition-colors outline-none hover:bg-foreground/10 hover:text-foreground focus-visible:bg-foreground/10 focus-visible:text-foreground" : "button" }].map((link) => (
+                  <a key={link.label} href={link.url} target="_blank" rel="noopener noreferrer" className={link.className}>
                     {link.label}
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className="size-4">
                       <path d="M7 17 17 7M8 7h9v9" />
