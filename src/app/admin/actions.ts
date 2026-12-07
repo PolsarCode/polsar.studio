@@ -188,6 +188,13 @@ export async function reorderTags(idToken: string, ids: string[]): Promise<void>
   updateTag(TAGS_TAG);
 }
 
+export async function setMemberHidden(idToken: string, id: string, hidden: boolean): Promise<void> {
+  await assertHeadAdmin(idToken);
+  if (!isValidMemberId(id) || typeof hidden !== "boolean") throw new Error("Invalid member");
+  await getAdminDb().doc(`members/${id}`).update({ hidden });
+  updateTag(MEMBERS_TAG);
+}
+
 export async function setMemberTags(idToken: string, id: string, tagIds: string[]): Promise<void> {
   await assertHeadAdmin(idToken);
   if (!isValidMemberId(id)) throw new Error("Invalid member");

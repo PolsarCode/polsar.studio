@@ -60,7 +60,7 @@ export function MemberEditModal() {
 }
 
 function MemberEditForm({ token, member, tags, onExpired }: { token: string; member: MemberEditProfile; tags: Tag[]; onExpired: () => void }) {
-  const [details, setDetails] = useState<EditableMember>({ name: member.name, linkedin: member.linkedin, github: member.github, website: member.website, tagIds: member.tagIds });
+  const [details, setDetails] = useState<EditableMember>({ name: member.name, linkedin: member.linkedin, github: member.github, website: member.website, tagIds: member.tagIds, hidden: member.hidden });
   const [photoUrl, setPhotoUrl] = useState(member.photoUrl);
   const [tagQuery, setTagQuery] = useState("");
   const [status, setStatus] = useState<"idle" | "saving" | "saved">("idle");
@@ -119,7 +119,7 @@ function MemberEditForm({ token, member, tags, onExpired }: { token: string; mem
         setError("Check your name, LinkedIn username, GitHub username and website.");
         return;
       }
-      setDetails({ name: result.member.name, linkedin: result.member.linkedin, github: result.member.github, website: result.member.website, tagIds: result.member.tagIds });
+      setDetails({ name: result.member.name, linkedin: result.member.linkedin, github: result.member.github, website: result.member.website, tagIds: result.member.tagIds, hidden: result.member.hidden });
       setStatus("saved");
     } catch {
       setStatus("idle");
@@ -159,6 +159,16 @@ function MemberEditForm({ token, member, tags, onExpired }: { token: string; mem
         <label className={labelClass}>
           Website
           <input inputMode="url" autoComplete="url" placeholder="Website" maxLength={MEMBER_WEBSITE_MAX_LENGTH} value={details.website} onChange={(event) => change("website", event.target.value)} className={inputClass} />
+        </label>
+        <label className="flex cursor-pointer items-center justify-between gap-4 rounded-2xl border-[1.5px] border-line px-4 py-3 has-focus-visible:ring-4 has-focus-visible:ring-grape/60">
+          <span className="flex flex-col gap-0.5">
+            <span className="text-sm font-semibold">Show me on the website</span>
+            <span className="text-sm text-muted">{details.hidden ? "Your profile is hidden from the team page and repository credits." : "Your profile appears on the team page and repository credits."}</span>
+          </span>
+          <input type="checkbox" role="switch" checked={!details.hidden} onChange={(event) => change("hidden", !event.target.checked)} className="sr-only" />
+          <span aria-hidden="true" className={`relative h-6 w-11 shrink-0 rounded-full transition-colors ${details.hidden ? "bg-line" : "bg-foreground"}`}>
+            <span className={`absolute top-0.5 left-0.5 size-5 rounded-full bg-background shadow transition-transform ${details.hidden ? "" : "translate-x-5"}`} />
+          </span>
         </label>
         <fieldset className="flex flex-col gap-2">
           <legend className="mb-2 text-sm font-semibold">

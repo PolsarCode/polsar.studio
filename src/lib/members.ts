@@ -20,5 +20,6 @@ export async function listMembers(): Promise<MemberProfile[]> {
     website: normalizeWebsite(member.get("website") ?? "") ?? "",
     photoUrl: typeof member.get("photoUrl") === "string" ? member.get("photoUrl") : "",
     tagIds: readTagIds(member.get("tagIds")),
+    hidden: member.get("hidden") === true,
   }));
 }

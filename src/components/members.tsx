@@ -25,7 +25,7 @@ async function getMemberProfiles(): Promise<MemberProfile[]> {
 
 export async function getMembers(): Promise<Member[]> {
   const [profiles, tags] = await Promise.all([getMemberProfiles(), getCachedTags()]);
-  return profiles.map(({ id, name, position, linkedin, github, website, photoUrl, tagIds }) => ({
+  return profiles.filter((profile) => !profile.hidden).map(({ id, name, position, linkedin, github, website, photoUrl, tagIds }) => ({
     id,
     name,
     position,

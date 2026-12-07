@@ -30,7 +30,7 @@ export const MEMBER_PHOTO_HEIGHT = 1350;
 
 export type MemberDetails = { name: string; position: string; linkedin: string; github: string; website: string };
 
-export type MemberProfile = MemberDetails & { id: string; photoUrl: string; tagIds: string[] };
+export type MemberProfile = MemberDetails & { id: string; photoUrl: string; tagIds: string[]; hidden: boolean };
 
 export function normalizeMemberName(name: unknown): string | null {
   if (typeof name !== "string") return null;

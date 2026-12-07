@@ -8,7 +8,7 @@ import { existingTagIds, storeMemberPhoto } from "@/lib/member-server";
 import { MEMBERS_TAG, normalizeGithubLogin, normalizeLinkedinUsername, normalizeMemberDetails, normalizeMemberName, normalizeMemberPosition, normalizeWebsite, type MemberDetails } from "@/lib/members";
 import { normalizeTagName, readTagIds, type Tag } from "@/lib/tags";
 
-export type EditableMember = Omit<MemberDetails, "position"> & { tagIds: string[] };
+export type EditableMember = Omit<MemberDetails, "position"> & { tagIds: string[]; hidden: boolean };
 
 export type MemberEditProfile = EditableMember & { position: string; photoUrl: string };
 
@@ -28,6 +28,7 @@ async function readProfile(memberId: string): Promise<MemberEditProfile> {
     website: normalizeWebsite(member.get("website") ?? "") ?? "",
     photoUrl: typeof member.get("photoUrl") === "string" ? member.get("photoUrl") : "",
     tagIds: readTagIds(member.get("tagIds")),
+    hidden: member.get("hidden") === true,
   };
 }
 
@@ -45,8 +46,8 @@ export async function saveMemberEdit(token: string, input: EditableMember): Prom
   const current = await readProfile(memberId);
   const details = normalizeMemberDetails({ name: input?.name, position: current.position, linkedin: input?.linkedin, github: input?.github, website: input?.website });
   const tagIds = await existingTagIds(input?.tagIds).catch(() => null);
-  if (!details || !tagIds) return { status: "invalid" };
-  await getAdminDb().doc(`members/${memberId}`).update({ name: details.name, linkedin: details.linkedin, github: details.github, website: details.website, tagIds, login: FieldValue.delete() });
+  if (!details || !tagIds || typeof input?.hidden !== "boolean") return { status: "invalid" };
+  await getAdminDb().doc(`members/${memberId}`).update({ name: details.name, linkedin: details.linkedin, github: details.github, website: details.website, tagIds, hidden: input.hidden, login: FieldValue.delete() });
   updateTag(MEMBERS_TAG);
   return { status: "saved", member: await readProfile(memberId) };
 }

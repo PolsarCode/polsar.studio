@@ -14,7 +14,7 @@ import { listRepositoryProfiles, normalizeRepositoryDetails, parseRepository, RE
 import { listTags, normalizeTagName, TAG_NAME_MAX_LENGTH, type Tag } from "@/lib/tags";
 import { isValidDiscordWebhookUrl } from "@/lib/discord";
 import { shrinkPhoto } from "@/lib/shrink-photo";
-import { addMember, addRepository, addTag, createMemberEditLink, deleteContactMessage, hasDiscordWebhook, listContactMessages, listMemberEditLinkExpiries, removeMember, removeRepository, removeTag, reorderMembers, reorderRepositories, reorderTags, saveDiscordWebhook, setMemberTags, setRepositoryMembers, setRepositoryTags, signInHeadAdmin, updateContactMessages, updateMember, updateRepository, uploadMemberPhoto, verifyHeadAdmin, type ContactFolder, type ContactMessage } from "@/app/admin/actions";
+import { addMember, addRepository, addTag, createMemberEditLink, deleteContactMessage, hasDiscordWebhook, listContactMessages, listMemberEditLinkExpiries, removeMember, removeRepository, removeTag, reorderMembers, reorderRepositories, reorderTags, saveDiscordWebhook, setMemberHidden, setMemberTags, setRepositoryMembers, setRepositoryTags, signInHeadAdmin, updateContactMessages, updateMember, updateRepository, uploadMemberPhoto, verifyHeadAdmin, type ContactFolder, type ContactMessage } from "@/app/admin/actions";
 
 const inputClass = "h-9 rounded-md border border-zinc-300 bg-white px-3 text-sm font-normal text-zinc-900 outline-none transition-colors placeholder:text-zinc-400 focus:border-zinc-900 focus:ring-2 focus:ring-zinc-900/10 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100 dark:focus:border-zinc-300 dark:focus:ring-zinc-100/10";
 const primaryButtonClass = "inline-flex h-9 items-center justify-center rounded-md bg-zinc-900 px-4 text-sm font-medium text-white transition-colors hover:bg-zinc-700 disabled:opacity-50 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-zinc-300";
@@ -543,7 +543,7 @@ function MembersManager({ user }: { user: User }) {
             <SortableItem key={member.id} id={member.id} label={member.name || "member"} className={`${cardClass} flex`} draggingClassName="shadow-xl ring-2 ring-zinc-900/10 dark:ring-zinc-100/20">
               {(handle) => (
                 <MemberCard
-                  key={`${member.name}:${member.position}:${member.linkedin}:${member.github}:${member.website}:${member.photoUrl}:${member.tagIds.join(",")}`}
+                  key={`${member.name}:${member.position}:${member.linkedin}:${member.github}:${member.website}:${member.photoUrl}:${member.tagIds.join(",")}:${member.hidden}`}
                   user={user}
                   member={member}
                   tags={tags}
@@ -552,6 +552,7 @@ function MembersManager({ user }: { user: User }) {
                   now={now}
                   linkExpiresAt={linkExpiries[member.id] ?? null}
                   onLinkCreated={(expiresAt) => setLinkExpiries((current) => ({ ...current, [member.id]: expiresAt }))}
+                  onToggleHidden={() => mutate(async () => setMemberHidden(await user.getIdToken(), member.id, !member.hidden))}
                   onRemove={() => mutate(async () => removeMember(await user.getIdToken(), member.id))}
                 />
               )}
@@ -563,7 +564,7 @@ function MembersManager({ user }: { user: User }) {
   );
 }
 
-function MemberCard({ user, member, tags, busy, handle, now, linkExpiresAt, onLinkCreated, onRemove }: { user: User; member: MemberProfile; tags: Tag[]; busy: boolean; handle: ReactNode; now: number; linkExpiresAt: string | null; onLinkCreated: (expiresAt: string) => void; onRemove: () => Promise<void> }) {
+function MemberCard({ user, member, tags, busy, handle, now, linkExpiresAt, onLinkCreated, onToggleHidden, onRemove }: { user: User; member: MemberProfile; tags: Tag[]; busy: boolean; handle: ReactNode; now: number; linkExpiresAt: string | null; onLinkCreated: (expiresAt: string) => void; onToggleHidden: () => Promise<void>; onRemove: () => Promise<void> }) {
   const initial: MemberDetails = { name: member.name, position: member.position, linkedin: member.linkedin, github: member.github, website: member.website };
   const dialog = useRef<HTMLDialogElement>(null);
   const [details, setDetails] = useState(initial);
@@ -581,6 +582,7 @@ function MemberCard({ user, member, tags, busy, handle, now, linkExpiresAt, onLi
   const avatarUrl = memberPhotoUrl({ photoUrl, github: saved.github });
   const dirty = (Object.keys(details) as (keyof MemberDetails)[]).some((key) => details[key] !== saved[key]);
   const displayName = saved.name || "Unnamed member";
+  const hidden = member.hidden;
   const linkExpiry = linkExpiresAt ? describeLinkExpiry(linkExpiresAt, now) : null;
 
   useEffect(() => {
@@ -700,21 +702,25 @@ function MemberCard({ user, member, tags, busy, handle, now, linkExpiresAt, onLi
               setTagIds(next);
             }}
           />
+          <button type="button" aria-pressed={hidden} aria-label={`Hide ${displayName}`} title={hidden ? "Show on website" : "Hide from website"} disabled={busy} onClick={onToggleHidden} className={iconButtonClass}>
+            <Icon>{hidden ? ICONS.eyeOff : ICONS.eye}</Icon>
+          </button>
           <button type="button" aria-haspopup="dialog" aria-label={`Edit ${displayName}`} title="Edit" onClick={openEditor} className={iconButtonClass}>
             <Icon>{ICONS.pencil}</Icon>
           </button>
           <ConfirmButton label={`Remove ${displayName}`} icon={ICONS.trash} title={`Remove ${displayName}?`} description="Their profile and photo will be deleted permanently. This can't be undone." confirmLabel="Remove member" disabled={busy} onConfirm={onRemove} />
         </div>
       </div>
-      <button type="button" onClick={openEditor} className="flex min-w-0 items-center gap-3 rounded-lg px-1 pb-1 text-left">
+      <button type="button" onClick={openEditor} className={`flex min-w-0 items-center gap-3 rounded-lg px-1 pb-1 text-left ${hidden ? "opacity-50" : ""}`}>
         {avatar(48, "size-12 text-base")}
         <span className="min-w-0">
           <span className="block text-sm font-semibold break-words">{displayName}</span>
           {saved.position && <span className="block text-xs break-words text-zinc-500">{saved.position}</span>}
         </span>
       </button>
-      {(dirty || linkExpiry) && (
+      {(dirty || linkExpiry || hidden) && (
         <div className="flex flex-wrap gap-1.5 px-1">
+          {hidden && <Badge>Hidden</Badge>}
           {dirty && <Badge tone="warning">Unsaved</Badge>}
           {linkExpiry && (
             <span title={`Edit link ${linkExpiry.tone === "danger" ? "expired" : "expires"} ${linkExpiry.date}`}>
