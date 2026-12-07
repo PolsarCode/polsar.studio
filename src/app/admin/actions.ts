@@ -5,7 +5,7 @@ import { updateTag } from "next/cache";
 import { isHeadAdmin } from "@/lib/admin";
 import { getAdminAuth, getAdminDb } from "@/lib/firebase-admin";
 import { isValidMemberId, MEMBERS_TAG, normalizeMemberDetails, type MemberDetails } from "@/lib/members";
-import { parseRepository, repositoryDocId, REPOSITORIES_TAG } from "@/lib/repositories";
+import { normalizeRepositoryDetails, parseRepository, repositoryDocId, REPOSITORIES_TAG, type RepositoryDetails } from "@/lib/repositories";
 import { isValidDiscordWebhookUrl } from "@/lib/discord";
 import { isValidTagId, normalizeTagName, TAGS_TAG } from "@/lib/tags";
 import { deleteMemberPhoto, existingMemberIds, existingTagIds, storeMemberPhoto } from "@/lib/member-server";
@@ -209,6 +209,17 @@ export async function setRepositoryMembers(idToken: string, input: string, membe
   if (!fullName) throw new Error("Invalid repository");
   await getAdminDb().doc(`repositories/${repositoryDocId(fullName)}`).update({ memberIds: await existingMemberIds(memberIds) });
   updateTag(REPOSITORIES_TAG);
+}
+
+export async function updateRepository(idToken: string, input: string, details: RepositoryDetails): Promise<RepositoryDetails> {
+  await assertHeadAdmin(idToken);
+  const fullName = parseRepository(input);
+  if (!fullName) throw new Error("Invalid repository");
+  const normalized = normalizeRepositoryDetails(details ?? {});
+  if (!normalized) throw new Error("Invalid repository details");
+  await getAdminDb().doc(`repositories/${repositoryDocId(fullName)}`).update(normalized);
+  updateTag(REPOSITORIES_TAG);
+  return normalized;
 }
 
 export async function hasDiscordWebhook(idToken: string): Promise<boolean> {

@@ -10,11 +10,11 @@ import { CSS } from "@dnd-kit/utilities";
 import { getFirebaseAuth } from "@/lib/firebase";
 import { Logo } from "@/components/logo";
 import { listMembers, memberPhotoUrl, MEMBER_NAME_MAX_LENGTH, MEMBER_POSITION_MAX_LENGTH, MEMBER_WEBSITE_MAX_LENGTH, normalizeMemberDetails, type MemberDetails, type MemberProfile } from "@/lib/members";
-import { listRepositoryProfiles, parseRepository, type RepositoryProfile } from "@/lib/repositories";
+import { listRepositoryProfiles, normalizeRepositoryDetails, parseRepository, REPOSITORY_NAME_MAX_LENGTH, type RepositoryDetails, type RepositoryProfile } from "@/lib/repositories";
 import { listTags, normalizeTagName, TAG_NAME_MAX_LENGTH, type Tag } from "@/lib/tags";
 import { isValidDiscordWebhookUrl } from "@/lib/discord";
 import { shrinkPhoto } from "@/lib/shrink-photo";
-import { addMember, addRepository, addTag, createMemberEditLink, deleteContactMessage, hasDiscordWebhook, listContactMessages, listMemberEditLinkExpiries, removeMember, removeRepository, removeTag, reorderMembers, reorderRepositories, reorderTags, saveDiscordWebhook, setMemberTags, setRepositoryMembers, setRepositoryTags, signInHeadAdmin, updateContactMessages, updateMember, uploadMemberPhoto, verifyHeadAdmin, type ContactFolder, type ContactMessage } from "@/app/admin/actions";
+import { addMember, addRepository, addTag, createMemberEditLink, deleteContactMessage, hasDiscordWebhook, listContactMessages, listMemberEditLinkExpiries, removeMember, removeRepository, removeTag, reorderMembers, reorderRepositories, reorderTags, saveDiscordWebhook, setMemberTags, setRepositoryMembers, setRepositoryTags, signInHeadAdmin, updateContactMessages, updateMember, updateRepository, uploadMemberPhoto, verifyHeadAdmin, type ContactFolder, type ContactMessage } from "@/app/admin/actions";
 
 const inputClass = "h-9 rounded-md border border-zinc-300 bg-white px-3 text-sm font-normal text-zinc-900 outline-none transition-colors placeholder:text-zinc-400 focus:border-zinc-900 focus:ring-2 focus:ring-zinc-900/10 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100 dark:focus:border-zinc-300 dark:focus:ring-zinc-100/10";
 const primaryButtonClass = "inline-flex h-9 items-center justify-center rounded-md bg-zinc-900 px-4 text-sm font-medium text-white transition-colors hover:bg-zinc-700 disabled:opacity-50 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-zinc-300";
@@ -916,6 +916,83 @@ function Picker({ kind = "tags", options, selected, title, onSave }: { kind?: Pi
   );
 }
 
+function RepositoryEditor({ details, repositoryName, title, onSave }: { details: RepositoryDetails; repositoryName: string; title: string; onSave: (details: RepositoryDetails) => Promise<void> }) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const [draft, setDraft] = useState<RepositoryDetails>(details);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  function open() {
+    setDraft(details);
+    setError(null);
+    dialog.current?.showModal();
+  }
+
+  function close() {
+    dialog.current?.close();
+  }
+
+  function change(key: keyof RepositoryDetails, value: string) {
+    setDraft((current) => ({ ...current, [key]: value }));
+    setError(null);
+  }
+
+  async function handleSave(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const normalized = normalizeRepositoryDetails(draft);
+    if (!normalized) {
+      setError("Check the name and website.");
+      return;
+    }
+    setBusy(true);
+    try {
+      await onSave(normalized);
+      close();
+    } catch {
+      setError("Could not save the repository. Try again.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <>
+      <button type="button" aria-haspopup="dialog" aria-label={title} title="Edit" onClick={open} className={iconButtonClass}>
+        <Icon>{ICONS.pencil}</Icon>
+      </button>
+      <dialog
+        ref={dialog}
+        aria-label={title}
+        onClick={(event) => {
+          if (event.target === event.currentTarget) close();
+        }}
+        className={`${dialogClass} max-w-md`}
+      >
+        <form onSubmit={handleSave} noValidate className="flex flex-col gap-4 p-6">
+          <h2 className="text-lg font-semibold break-words">{title}</h2>
+          <label className="flex flex-col gap-1 text-xs font-medium text-zinc-500">
+            Name
+            <input placeholder={repositoryName} value={draft.name} maxLength={REPOSITORY_NAME_MAX_LENGTH} onChange={(event) => change("name", event.target.value)} className={inputClass} />
+          </label>
+          <label className="flex flex-col gap-1 text-xs font-medium text-zinc-500">
+            Website
+            <input inputMode="url" autoComplete="url" placeholder="https://example.com" value={draft.website} maxLength={MEMBER_WEBSITE_MAX_LENGTH} onChange={(event) => change("website", event.target.value)} className={inputClass} />
+          </label>
+          {error && <p className="text-sm text-red-600 dark:text-red-400">{error}</p>}
+          <div className="flex justify-end gap-2">
+            <button type="button" onClick={close} className={secondaryButtonClass}>
+              Cancel
+            </button>
+            <button type="submit" disabled={busy} className={primaryButtonClass}>
+              {busy ? "Saving…" : "Save"}
+            </button>
+          </div>
+        </form>
+      </dialog>
+    </>
+  );
+}
+
 function RepositoriesManager({ user }: { user: User }) {
   const tags = useTags();
   const [members, setMembers] = useState<MemberProfile[]>([]);
@@ -1007,6 +1084,15 @@ function RepositoriesManager({ user }: { user: User }) {
                             setRepositories((current) => current?.map((item) => (item.fullName === repository.fullName ? { ...item, memberIds: next } : item)) ?? current);
                           }}
                         />
+                        <RepositoryEditor
+                          details={{ name: repository.name, website: repository.website }}
+                          repositoryName={name}
+                          title={`Edit ${repository.fullName}`}
+                          onSave={async (next) => {
+                            const saved = await updateRepository(await user.getIdToken(), repository.fullName, next);
+                            setRepositories((current) => current?.map((item) => (item.fullName === repository.fullName ? { ...item, ...saved } : item)) ?? current);
+                          }}
+                        />
                         <ConfirmButton label={`Remove ${repository.fullName}`} icon={ICONS.trash} title={`Remove ${repository.fullName}?`} description="It will no longer be shown on the site. You can add it again later." confirmLabel="Remove" disabled={busy} onConfirm={() => mutate(async () => removeRepository(await user.getIdToken(), repository.fullName))} />
                       </div>
                     </div>
@@ -1014,7 +1100,7 @@ function RepositoriesManager({ user }: { user: User }) {
                       <Image src={`https://avatars.githubusercontent.com/${owner}?s=96`} alt="" width={48} height={48} className="size-12 shrink-0 rounded-lg bg-zinc-100 dark:bg-zinc-800" />
                       <span className="min-w-0">
                         <span className="block text-xs break-words text-zinc-500">{owner}</span>
-                        <span className="block text-sm font-semibold break-words group-hover:underline">{name}</span>
+                        <span className="block text-sm font-semibold break-words group-hover:underline">{repository.name || name}</span>
                       </span>
                     </a>
                   </>

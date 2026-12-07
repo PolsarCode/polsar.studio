@@ -8,7 +8,7 @@ import type { Member } from "@/components/members";
 
 const AVATAR_COLORS = ["bg-sky", "bg-mint", "bg-grape", "bg-coral", "bg-sun", "bg-rose"];
 
-export function RepositoryDetails({ name, owner, description, url, tags, members, coverClass, cover }: { name: string; owner: string; description: string; url: string; tags: string[]; members: Member[]; coverClass: string; cover: ReactNode }) {
+export function RepositoryDetails({ name, owner, description, url, tags, members, website, coverClass, cover }: { name: string; owner: string; description: string; url: string; tags: string[]; members: Member[]; website: string; coverClass: string; cover: ReactNode }) {
   const [open, setOpen] = useState(false);
   const dialog = useRef<HTMLDialogElement>(null);
 
@@ -32,7 +32,7 @@ export function RepositoryDetails({ name, owner, description, url, tags, members
             }}
             className="m-auto flex max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-xl flex-col overflow-hidden rounded-[2rem] border border-line bg-surface p-0 text-foreground shadow-xl backdrop:bg-black/50 not-open:hidden"
           >
-            <div aria-hidden="true" className={`relative h-28 shrink-0 overflow-hidden sm:h-36 ${coverClass}`}>
+            <div aria-hidden="true" className={`relative aspect-[1200/630] shrink-0 overflow-hidden ${coverClass}`}>
               {cover}
             </div>
             <button type="button" aria-label="Close" onClick={() => dialog.current?.close()} className="absolute top-4 right-4 flex size-9 cursor-pointer items-center justify-center rounded-full bg-white/70 text-[#2e2925] backdrop-blur-sm transition-colors hover:bg-white">
@@ -76,12 +76,16 @@ export function RepositoryDetails({ name, owner, description, url, tags, members
                   </ul>
                 </section>
               )}
-              <a href={url} target="_blank" rel="noopener noreferrer" className="button self-start">
-                View on GitHub
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className="size-4">
-                  <path d="M7 17 17 7M8 7h9v9" />
-                </svg>
-              </a>
+              <div className="flex flex-wrap gap-2">
+                {[{ label: "View on GitHub", url }, ...(website ? [{ label: "Visit Website", url: website }] : [])].map((link) => (
+                  <a key={link.label} href={link.url} target="_blank" rel="noopener noreferrer" className="button">
+                    {link.label}
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className="size-4">
+                      <path d="M7 17 17 7M8 7h9v9" />
+                    </svg>
+                  </a>
+                ))}
+              </div>
             </div>
           </dialog>,
           document.body,

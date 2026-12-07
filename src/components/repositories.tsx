@@ -27,7 +27,7 @@ const COVER_SHAPES = [
   </>,
 ];
 
-export type Repository = GithubRepository & { tags: string[]; members: Member[] };
+export type Repository = GithubRepository & { tags: string[]; members: Member[]; name: string; website: string };
 
 async function getRepositoryProfiles(): Promise<RepositoryProfile[]> {
   "use cache";
@@ -45,10 +45,12 @@ async function getRepositoryProfiles(): Promise<RepositoryProfile[]> {
 export async function getRepositories(): Promise<Repository[]> {
   const [profiles, tags, members] = await Promise.all([getRepositoryProfiles(), getCachedTags(), getMembers()]);
   return Promise.all(
-    profiles.map(async ({ fullName, tagIds, memberIds }) => ({
+    profiles.map(async ({ fullName, tagIds, memberIds, name, website }) => ({
       ...(await getGithubRepository(fullName)),
       tags: resolveTagNames(tagIds, tags),
       members: members.filter((member) => memberIds.includes(member.id)),
+      name,
+      website,
     })),
   );
 }
@@ -57,18 +59,24 @@ export async function RepositoryGrid({ limit, filterable = false }: { limit?: nu
   const repositories = (await getRepositories()).slice(0, limit);
   if (repositories.length === 0) return <p className="text-muted">No repositories yet.</p>;
   const cards = repositories.map((repository, index) => {
-    const [owner, name] = repository.fullName.split("/");
+    const [owner, repositoryName] = repository.fullName.split("/");
+    const name = repository.name || repositoryName;
     const coverClass = COVER_COLORS[index % COVER_COLORS.length];
-    const cover = COVER_SHAPES[index % COVER_SHAPES.length];
+    const cover = (
+      <>
+        {COVER_SHAPES[index % COVER_SHAPES.length]}
+        <Image src={`https://opengraph.githubassets.com/1/${repository.fullName}`} alt="" fill sizes="(min-width: 640px) 36rem, 100vw" className="object-cover" />
+      </>
+    );
     const tags = repository.tags.length > 0 ? repository.tags : [...new Set([repository.language, ...repository.topics].filter((tag): tag is string => Boolean(tag)))];
     return (
       <li key={repository.fullName} className="scroll-rise min-w-0">
         <div className="group relative flex h-full flex-col overflow-hidden rounded-[2rem] border border-line bg-surface transition duration-300 hover:scale-[1.02] hover:shadow-[0_12px_30px_-12px_rgb(46_41_37/0.25)]">
-          <div aria-hidden="true" className={`relative h-28 overflow-hidden sm:h-36 ${coverClass}`}>
+          <div aria-hidden="true" className={`relative aspect-[1200/630] overflow-hidden ${coverClass}`}>
             {cover}
           </div>
           <div className="flex flex-1 flex-col gap-3 p-5 sm:p-6">
-            <RepositoryDetails name={name} owner={owner} description={repository.description} url={repository.url} tags={tags} members={repository.members} coverClass={coverClass} cover={cover} />
+            <RepositoryDetails name={name} owner={owner} description={repository.description} url={repository.url} tags={tags} members={repository.members} website={repository.website} coverClass={coverClass} cover={cover} />
             {repository.description && <p className="text-[0.9375rem] text-muted break-words">{repository.description}</p>}
             <TagList tags={tags} tone="surface" title={name} visible={1} className="relative z-10" />
             <div className="mt-auto flex items-center justify-between gap-3 pt-2">
