@@ -8,7 +8,7 @@ import { isValidMemberId, MEMBERS_TAG, normalizeMemberDetails, type MemberDetail
 import { parseRepository, repositoryDocId, REPOSITORIES_TAG } from "@/lib/repositories";
 import { isValidDiscordWebhookUrl } from "@/lib/discord";
 import { isValidTagId, normalizeTagName, TAGS_TAG } from "@/lib/tags";
-import { deleteMemberPhoto, existingTagIds, storeMemberPhoto } from "@/lib/member-server";
+import { deleteMemberPhoto, existingMemberIds, existingTagIds, storeMemberPhoto } from "@/lib/member-server";
 import { createMemberInvite, listMemberInviteExpiries } from "@/lib/member-invites";
 import { getDiscordWebhookUrl, setDiscordWebhookUrl } from "@/lib/settings";
 
@@ -84,9 +84,15 @@ export async function removeMember(idToken: string, id: string): Promise<void> {
   if (!isValidMemberId(id)) throw new Error("Invalid member");
   const ref = getAdminDb().doc(`members/${id}`);
   const member = await ref.get();
-  await ref.delete();
+  const db = getAdminDb();
+  const credited = await db.collection("repositories").where("memberIds", "array-contains", id).get();
+  const batch = db.batch();
+  credited.docs.forEach((repository) => batch.update(repository.ref, { memberIds: FieldValue.arrayRemove(id) }));
+  batch.delete(ref);
+  await batch.commit();
   await deleteMemberPhoto(member.get("photoUrl"));
   updateTag(MEMBERS_TAG);
+  if (!credited.empty) updateTag(REPOSITORIES_TAG);
 }
 
 export async function reorderMembers(idToken: string, ids: string[]): Promise<void> {
@@ -194,6 +200,14 @@ export async function setRepositoryTags(idToken: string, input: string, tagIds: 
   const fullName = parseRepository(input);
   if (!fullName) throw new Error("Invalid repository");
   await getAdminDb().doc(`repositories/${repositoryDocId(fullName)}`).update({ tagIds: await existingTagIds(tagIds) });
+  updateTag(REPOSITORIES_TAG);
+}
+
+export async function setRepositoryMembers(idToken: string, input: string, memberIds: string[]): Promise<void> {
+  await assertHeadAdmin(idToken);
+  const fullName = parseRepository(input);
+  if (!fullName) throw new Error("Invalid repository");
+  await getAdminDb().doc(`repositories/${repositoryDocId(fullName)}`).update({ memberIds: await existingMemberIds(memberIds) });
   updateTag(REPOSITORIES_TAG);
 }
 

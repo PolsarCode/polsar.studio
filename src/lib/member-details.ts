@@ -10,6 +10,18 @@ export function isValidMemberId(id: unknown): id is string {
   return typeof id === "string" && MEMBER_ID_PATTERN.test(id);
 }
 
+const MAX_MEMBERS_PER_ITEM = 50;
+
+export function normalizeMemberIds(ids: unknown): string[] | null {
+  if (!Array.isArray(ids) || !ids.every(isValidMemberId)) return null;
+  const unique = [...new Set(ids)];
+  return unique.length <= MAX_MEMBERS_PER_ITEM ? unique : null;
+}
+
+export function readMemberIds(value: unknown): string[] {
+  return Array.isArray(value) ? [...new Set(value.filter(isValidMemberId))] : [];
+}
+
 export const MEMBER_NAME_MAX_LENGTH = 80;
 export const MEMBER_POSITION_MAX_LENGTH = 60;
 export const MEMBER_PHOTO_MAX_BYTES = 4 * 1024 * 1024;
@@ -89,4 +101,8 @@ export function githubProfileUrl(login: string): string {
 
 export function memberPhotoUrl({ photoUrl, github }: Pick<MemberProfile, "photoUrl" | "github">): string {
   return photoUrl || (github ? `https://avatars.githubusercontent.com/${github}` : "");
+}
+
+export function initials(name: string): string {
+  return name.split(/\s+/).map((part) => part[0]).slice(0, 2).join("").toUpperCase();
 }

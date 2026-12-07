@@ -11,10 +11,10 @@ import { getFirebaseAuth } from "@/lib/firebase";
 import { Logo } from "@/components/logo";
 import { listMembers, memberPhotoUrl, MEMBER_NAME_MAX_LENGTH, MEMBER_POSITION_MAX_LENGTH, MEMBER_WEBSITE_MAX_LENGTH, normalizeMemberDetails, type MemberDetails, type MemberProfile } from "@/lib/members";
 import { listRepositoryProfiles, parseRepository, type RepositoryProfile } from "@/lib/repositories";
-import { listTags, normalizeTagName, resolveTagNames, TAG_NAME_MAX_LENGTH, type Tag } from "@/lib/tags";
+import { listTags, normalizeTagName, TAG_NAME_MAX_LENGTH, type Tag } from "@/lib/tags";
 import { isValidDiscordWebhookUrl } from "@/lib/discord";
 import { shrinkPhoto } from "@/lib/shrink-photo";
-import { addMember, addRepository, addTag, createMemberEditLink, deleteContactMessage, hasDiscordWebhook, listContactMessages, listMemberEditLinkExpiries, removeMember, removeRepository, removeTag, reorderMembers, reorderRepositories, reorderTags, saveDiscordWebhook, setMemberTags, setRepositoryTags, signInHeadAdmin, updateContactMessages, updateMember, uploadMemberPhoto, verifyHeadAdmin, type ContactFolder, type ContactMessage } from "@/app/admin/actions";
+import { addMember, addRepository, addTag, createMemberEditLink, deleteContactMessage, hasDiscordWebhook, listContactMessages, listMemberEditLinkExpiries, removeMember, removeRepository, removeTag, reorderMembers, reorderRepositories, reorderTags, saveDiscordWebhook, setMemberTags, setRepositoryMembers, setRepositoryTags, signInHeadAdmin, updateContactMessages, updateMember, uploadMemberPhoto, verifyHeadAdmin, type ContactFolder, type ContactMessage } from "@/app/admin/actions";
 
 const inputClass = "h-9 rounded-md border border-zinc-300 bg-white px-3 text-sm font-normal text-zinc-900 outline-none transition-colors placeholder:text-zinc-400 focus:border-zinc-900 focus:ring-2 focus:ring-zinc-900/10 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100 dark:focus:border-zinc-300 dark:focus:ring-zinc-100/10";
 const primaryButtonClass = "inline-flex h-9 items-center justify-center rounded-md bg-zinc-900 px-4 text-sm font-medium text-white transition-colors hover:bg-zinc-700 disabled:opacity-50 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-zinc-300";
@@ -691,8 +691,8 @@ function MemberCard({ user, member, tags, busy, handle, now, linkExpiresAt, onLi
       <div className="flex items-center justify-between gap-2">
         {handle}
         <div className="flex items-center gap-0.5">
-          <TagPicker
-            tags={tags}
+          <Picker
+            options={tags}
             selected={tagIds}
             title={`Tags for ${displayName}`}
             onSave={async (next) => {
@@ -824,12 +824,20 @@ function MemberCard({ user, member, tags, busy, handle, now, linkExpiresAt, onLi
   );
 }
 
-function TagPicker({ tags, selected, title, onSave }: { tags: Tag[]; selected: string[]; title: string; onSave: (tagIds: string[]) => Promise<void> }) {
+type PickerKind = "tags" | "members";
+
+const PICKER_COPY: Record<PickerKind, { label: string; icon: ReactNode; empty: string }> = {
+  tags: { label: "Tags", icon: ICONS.tag, empty: "No tags yet. Create them in the Tags section." },
+  members: { label: "Members", icon: ICONS.members, empty: "No members yet. Add them in the Members section." },
+};
+
+function Picker({ kind = "tags", options, selected, title, onSave }: { kind?: PickerKind; options: { id: string; name: string }[]; selected: string[]; title: string; onSave: (ids: string[]) => Promise<void> }) {
+  const copy = PICKER_COPY[kind];
   const dialog = useRef<HTMLDialogElement>(null);
   const [draft, setDraft] = useState<string[]>(selected);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const count = resolveTagNames(selected, tags).length;
+  const count = options.filter((option) => selected.includes(option.id)).length;
 
   function open() {
     setDraft(selected);
@@ -842,7 +850,7 @@ function TagPicker({ tags, selected, title, onSave }: { tags: Tag[]; selected: s
   }
 
   function toggle(id: string) {
-    setDraft((current) => (current.includes(id) ? current.filter((tagId) => tagId !== id) : [...current, id]));
+    setDraft((current) => (current.includes(id) ? current.filter((selectedId) => selectedId !== id) : [...current, id]));
   }
 
   async function handleSave(event: FormEvent<HTMLFormElement>) {
@@ -850,10 +858,10 @@ function TagPicker({ tags, selected, title, onSave }: { tags: Tag[]; selected: s
     setError(null);
     setBusy(true);
     try {
-      await onSave(tags.filter((tag) => draft.includes(tag.id)).map((tag) => tag.id));
+      await onSave(options.filter((option) => draft.includes(option.id)).map((option) => option.id));
       close();
     } catch {
-      setError("Could not save the tags. Try again.");
+      setError(`Could not save the ${copy.label.toLowerCase()}. Try again.`);
     } finally {
       setBusy(false);
     }
@@ -861,8 +869,8 @@ function TagPicker({ tags, selected, title, onSave }: { tags: Tag[]; selected: s
 
   return (
     <>
-      <button type="button" aria-haspopup="dialog" aria-label={count > 0 ? `${title} (${count} selected)` : title} title={count > 0 ? `Tags (${count})` : "Tags"} onClick={open} className={`${iconButtonClass} relative`}>
-        <Icon>{ICONS.tag}</Icon>
+      <button type="button" aria-haspopup="dialog" aria-label={count > 0 ? `${title} (${count} selected)` : title} title={count > 0 ? `${copy.label} (${count})` : copy.label} onClick={open} className={`${iconButtonClass} relative`}>
+        <Icon>{copy.icon}</Icon>
         {count > 0 && (
           <span aria-hidden="true" className="absolute -top-0.5 -right-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-zinc-900 px-1 text-[10px] leading-none font-semibold text-white dark:bg-zinc-100 dark:text-zinc-900">
             {count}
@@ -879,15 +887,15 @@ function TagPicker({ tags, selected, title, onSave }: { tags: Tag[]; selected: s
       >
         <form onSubmit={handleSave} className="flex flex-col gap-4 p-6">
           <h2 className="text-lg font-semibold break-words">{title}</h2>
-          {tags.length === 0 ? (
-            <p className="text-sm text-zinc-500">No tags yet. Create them in the Tags section.</p>
+          {options.length === 0 ? (
+            <p className="text-sm text-zinc-500">{copy.empty}</p>
           ) : (
             <ul className={`${scrollAreaClass} -mx-2 flex max-h-72 flex-col rounded-md border border-zinc-200 p-1 dark:border-zinc-800`}>
-              {tags.map((tag) => (
-                <li key={tag.id}>
+              {options.map((option) => (
+                <li key={option.id}>
                   <label className="flex cursor-pointer items-center gap-3 rounded-md px-2 py-2 text-sm hover:bg-zinc-50 dark:hover:bg-zinc-800/50">
-                    <input type="checkbox" checked={draft.includes(tag.id)} onChange={() => toggle(tag.id)} className="size-4 accent-zinc-900 dark:accent-zinc-100" />
-                    <span className="break-words">{tag.name}</span>
+                    <input type="checkbox" checked={draft.includes(option.id)} onChange={() => toggle(option.id)} className="size-4 accent-zinc-900 dark:accent-zinc-100" />
+                    <span className="break-words">{option.name}</span>
                   </label>
                 </li>
               ))}
@@ -898,7 +906,7 @@ function TagPicker({ tags, selected, title, onSave }: { tags: Tag[]; selected: s
             <button type="button" onClick={close} className={secondaryButtonClass}>
               Cancel
             </button>
-            <button type="submit" disabled={busy || tags.length === 0} className={primaryButtonClass}>
+            <button type="submit" disabled={busy || options.length === 0} className={primaryButtonClass}>
               {busy ? "Saving…" : "Save"}
             </button>
           </div>
@@ -910,6 +918,7 @@ function TagPicker({ tags, selected, title, onSave }: { tags: Tag[]; selected: s
 
 function RepositoriesManager({ user }: { user: User }) {
   const tags = useTags();
+  const [members, setMembers] = useState<MemberProfile[]>([]);
   const [repositories, setRepositories] = useState<RepositoryProfile[] | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [input, setInput] = useState("");
@@ -917,6 +926,7 @@ function RepositoriesManager({ user }: { user: User }) {
 
   useEffect(() => {
     listRepositoryProfiles().then(setRepositories, () => setLoadError("Could not load repositories."));
+    listMembers().then(setMembers, () => setMembers([]));
   }, []);
 
   async function handleReorder(next: RepositoryProfile[]) {
@@ -978,13 +988,23 @@ function RepositoriesManager({ user }: { user: User }) {
                     <div className="flex items-center justify-between gap-2">
                       {handle}
                       <div className="flex items-center gap-0.5">
-                        <TagPicker
-                          tags={tags}
+                        <Picker
+                          options={tags}
                           selected={repository.tagIds}
                           title={`Tags for ${repository.fullName}`}
                           onSave={async (next) => {
                             await setRepositoryTags(await user.getIdToken(), repository.fullName, next);
                             setRepositories((current) => current?.map((item) => (item.fullName === repository.fullName ? { ...item, tagIds: next } : item)) ?? current);
+                          }}
+                        />
+                        <Picker
+                          kind="members"
+                          options={members.map((member) => ({ id: member.id, name: member.name || "Unnamed member" }))}
+                          selected={repository.memberIds}
+                          title={`Members of ${repository.fullName}`}
+                          onSave={async (next) => {
+                            await setRepositoryMembers(await user.getIdToken(), repository.fullName, next);
+                            setRepositories((current) => current?.map((item) => (item.fullName === repository.fullName ? { ...item, memberIds: next } : item)) ?? current);
                           }}
                         />
                         <ConfirmButton label={`Remove ${repository.fullName}`} icon={ICONS.trash} title={`Remove ${repository.fullName}?`} description="It will no longer be shown on the site. You can add it again later." confirmLabel="Remove" disabled={busy} onConfirm={() => mutate(async () => removeRepository(await user.getIdToken(), repository.fullName))} />

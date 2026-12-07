@@ -54,7 +54,7 @@ export function TagList({ tags, tone, title, visible = 2, className = "" }: { ta
                 </svg>
               </button>
             </div>
-            <ul className="flex max-h-[60vh] flex-wrap gap-2 overflow-y-auto">
+            <ul className="scroll-area -mr-4 flex max-h-[60vh] flex-wrap gap-2 pr-1.5">
               {tags.map((tag) => (
                 <li key={tag} className="inline-flex min-h-8 items-center rounded-full bg-background px-3 py-1.5 text-sm leading-tight break-words text-muted">
                   {tag}

@@ -1,6 +1,6 @@
 import Image from "next/image";
 import { cacheLife, cacheTag } from "next/cache";
-import { githubProfileUrl, linkedinProfileUrl, listMembers, memberPhotoUrl, MEMBERS_TAG, type MemberProfile } from "@/lib/members";
+import { githubProfileUrl, initials, linkedinProfileUrl, listMembers, memberPhotoUrl, MEMBERS_TAG, type MemberProfile } from "@/lib/members";
 import { getCachedTags } from "@/lib/cached-tags";
 import { resolveTagNames } from "@/lib/tags";
 import { TagList } from "@/components/tag-list";
@@ -35,10 +35,6 @@ export async function getMembers(): Promise<Member[]> {
     websiteUrl: website,
     tags: resolveTagNames(tagIds, tags),
   }));
-}
-
-function initials(name: string) {
-  return name.split(/\s+/).map((part) => part[0]).slice(0, 2).join("").toUpperCase();
 }
 
 export async function MemberGrid({ limit, filterable = false }: { limit?: number; filterable?: boolean }) {

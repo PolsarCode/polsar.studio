@@ -1,7 +1,7 @@
 import { del, put } from "@vercel/blob";
 import sharp from "sharp";
 import { getAdminDb } from "@/lib/firebase-admin";
-import { MEMBER_PHOTO_HEIGHT, MEMBER_PHOTO_MAX_BYTES, MEMBER_PHOTO_WIDTH } from "@/lib/members";
+import { MEMBER_PHOTO_HEIGHT, MEMBER_PHOTO_MAX_BYTES, MEMBER_PHOTO_WIDTH, normalizeMemberIds } from "@/lib/members";
 import { normalizeTagIds } from "@/lib/tags";
 
 const MEMBER_PHOTO_TYPES = new Set(["image/jpeg", "image/png", "image/webp", "image/avif"]);
@@ -37,5 +37,15 @@ export async function existingTagIds(tagIds: unknown): Promise<string[]> {
   const db = getAdminDb();
   const tags = await db.getAll(...normalized.map((id) => db.doc(`tags/${id}`)));
   if (tags.some((tag) => !tag.exists)) throw new Error("Unknown tag");
+  return normalized;
+}
+
+export async function existingMemberIds(memberIds: unknown): Promise<string[]> {
+  const normalized = normalizeMemberIds(memberIds);
+  if (!normalized) throw new Error("Invalid members");
+  if (normalized.length === 0) return normalized;
+  const db = getAdminDb();
+  const members = await db.getAll(...normalized.map((id) => db.doc(`members/${id}`)));
+  if (members.some((member) => !member.exists)) throw new Error("Unknown member");
   return normalized;
 }

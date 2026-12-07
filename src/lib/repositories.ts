@@ -1,6 +1,6 @@
 import { collection, getDocs, orderBy, query } from "firebase/firestore/lite";
 import { getFirebaseDb } from "@/lib/firebase";
-import { isValidGithubLogin } from "@/lib/members";
+import { isValidGithubLogin, readMemberIds } from "@/lib/members";
 import { readTagIds } from "@/lib/tags";
 
 export const REPOSITORIES_TAG = "repositories";
@@ -19,11 +19,11 @@ export function repositoryDocId(fullName: string): string {
   return fullName.toLowerCase().replace("/", "_");
 }
 
-export type RepositoryProfile = { fullName: string; tagIds: string[] };
+export type RepositoryProfile = { fullName: string; tagIds: string[]; memberIds: string[] };
 
 export async function listRepositoryProfiles(): Promise<RepositoryProfile[]> {
   const snapshot = await getDocs(query(collection(getFirebaseDb(), "repositories"), orderBy("createdAt")));
   const rank = (value: unknown) => (typeof value === "number" && Number.isFinite(value) ? value : Infinity);
   const sorted = snapshot.docs.map((repository) => ({ repository, rank: rank(repository.get("order")) })).sort((a, b) => (a.rank === b.rank ? 0 : a.rank < b.rank ? -1 : 1));
-  return sorted.map(({ repository }) => ({ fullName: repository.get("fullName") as string, tagIds: readTagIds(repository.get("tagIds")) }));
+  return sorted.map(({ repository }) => ({ fullName: repository.get("fullName") as string, tagIds: readTagIds(repository.get("tagIds")), memberIds: readMemberIds(repository.get("memberIds")) }));
 }
