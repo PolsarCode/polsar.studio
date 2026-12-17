@@ -47,7 +47,7 @@ export async function RepositoryGrid({ limit, filterable = false }: { limit?: nu
         {repository.coverUrl && <Image src={repository.coverUrl} alt="" fill sizes="(min-width: 640px) 36rem, 100vw" className="object-cover" />}
       </>
     );
-    const tags = repository.tags.length > 0 ? repository.tags : repository.language ? [repository.language] : [];
+    const tags = repository.tags.length > 0 ? repository.tags : [...new Set([repository.language, ...(repository.topics ?? [])].filter((tag): tag is string => Boolean(tag)))];
     return (
       <li key={repository.fullName} className="scroll-rise min-w-0">
         <div className="group relative flex h-full flex-col overflow-hidden rounded-[2rem] border border-line bg-surface transition duration-300 hover:scale-[1.02] hover:shadow-[0_12px_30px_-12px_rgb(46_41_37/0.25)]">

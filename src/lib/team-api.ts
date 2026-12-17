@@ -2,7 +2,7 @@ import { cacheLife } from "next/cache";
 
 export type TeamTag = { id: string; name: string };
 export type TeamPerson = { id: string; name: string; jobTitle: string; department: string; pictureUrl: string | null; linkedin: string; github: string; website: string; tags: string[] };
-export type TeamRepository = { id: string; fullName: string; name: string; website: string; tags: string[]; members: { id: string; name: string; jobTitle: string }[]; description: string; language: string | null; coverUrl: string | null };
+export type TeamRepository = { id: string; fullName: string; name: string; website: string; tags: string[]; members: { id: string; name: string; jobTitle: string }[]; description: string; language: string | null; topics?: string[]; coverUrl: string | null };
 
 const TIMEOUT_MS = 8000;
 
