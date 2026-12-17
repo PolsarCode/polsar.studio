@@ -1,28 +1,18 @@
 "use server";
 
-import { createHash } from "node:crypto";
-import { FieldValue } from "firebase-admin/firestore";
+import { randomUUID } from "node:crypto";
 import { headers } from "next/headers";
-import { escapeMarkdown, postToWebhook, webhookName } from "@/lib/discord";
-import { getAdminDb } from "@/lib/firebase-admin";
-import { takeRateLimit } from "@/lib/rate-limit";
-import { getDiscordWebhookUrl } from "@/lib/settings";
 import { verifyTurnstile } from "@/lib/turnstile";
 
 export type ContactState = { status: "idle" | "sent" | "error"; message?: string };
 
 const LIMITS = { name: 100, email: 254, message: 5000 };
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-const EMBED_COLOR = 0x18181b;
 const MIN_FILL_MS = 3000;
 const MAX_LINKS = 2;
-const RATE_LIMIT = { limit: 3, windowMs: 60 * 60 * 1000 };
+const TIMEOUT_MS = 10_000;
+const FAILED = "Could not send your message. Try again later.";
 const LINK_PATTERN = /https?:\/\/|www\./gi;
-
-function gravatarUrl(email: string, name: string): string {
-  const hash = createHash("sha256").update(email.trim().toLowerCase()).digest("hex");
-  return `https://gravatar.com/avatar/${hash}?s=256&d=initials&name=${encodeURIComponent(name)}`;
-}
 
 async function clientIp(): Promise<string | null> {
   const headerList = await headers();
@@ -54,48 +44,28 @@ export async function submitContact(_previous: ContactState, formData: FormData)
   if (turnstile === "unavailable") return { status: "error", message: "We couldn’t check that you’re human right now. Try again in a moment." };
   if (turnstile === "failed") return { status: "error", message: "We couldn’t check that you’re human. Try again." };
 
-  try {
-    if (!(await takeRateLimit("contact", ip ?? "unknown", RATE_LIMIT.limit, RATE_LIMIT.windowMs))) {
-      return { status: "error", message: "You’ve sent several messages recently. Try again later." };
-    }
-  } catch {
-    return { status: "error", message: "Could not send your message. Try again later." };
+  const secret = process.env.WEBSITE_SECRET;
+  if (!secret) {
+    console.error("WEBSITE_SECRET is not set, so contact messages cannot be delivered.");
+    return { status: "error", message: FAILED };
   }
-
-  let contact;
+  const base = (process.env.TEAM_API_URL || "https://team.polsar.studio").replace(/\/+$/, "");
   try {
-    contact = await getAdminDb().collection("contacts").add({ name, email, message, createdAt: FieldValue.serverTimestamp(), discord: "pending" });
-  } catch {
-    return { status: "error", message: "Could not send your message. Try again later." };
-  }
-
-  const webhookUrl = await getDiscordWebhookUrl().catch(() => null);
-  if (webhookUrl) {
-    try {
-      await postToWebhook(webhookUrl, {
-        username: webhookName(email, webhookName(name, "Polsar Studio")),
-        avatar_url: gravatarUrl(email, name),
-        allowed_mentions: { parse: [] },
-        embeds: [
-          {
-            title: "New contact message",
-            color: EMBED_COLOR,
-            fields: [
-              { name: "Name", value: escapeMarkdown(name), inline: true },
-              { name: "Email", value: escapeMarkdown(email), inline: true },
-            ],
-            description: escapeMarkdown(message).slice(0, 4096),
-            footer: { text: contact.id },
-            timestamp: new Date().toISOString(),
-          },
-        ],
-      });
-      await contact.update({ discord: "sent" });
-    } catch {
-      await contact.update({ discord: "failed" }).catch(() => {});
+    const response = await fetch(`${base}/api/v1/website/messages`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${secret}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ key: randomUUID(), name, email, message, ip: ip ?? "unknown" }),
+      signal: AbortSignal.timeout(TIMEOUT_MS),
+      cache: "no-store",
+    });
+    if (response.status === 429) return { status: "error", message: "You’ve sent several messages recently. Try again later." };
+    if (!response.ok) {
+      console.error("Polsar Team did not accept a contact message", { status: response.status });
+      return { status: "error", message: FAILED };
     }
-  } else {
-    await contact.update({ discord: "skipped" }).catch(() => {});
+  } catch (error) {
+    console.error("Polsar Team could not be reached for a contact message", error instanceof Error ? error.name : "unknown error");
+    return { status: "error", message: FAILED };
   }
 
   return { status: "sent" };
