@@ -4,11 +4,6 @@ const nextConfig: NextConfig = {
   /* config options here */
   cacheComponents: true,
   partialPrefetching: true,
-  experimental: {
-    serverActions: {
-      bodySizeLimit: "4.5mb",
-    },
-  },
   images: {
     minimumCacheTTL: 86400,
     remotePatterns: [
@@ -24,8 +19,13 @@ const nextConfig: NextConfig = {
       },
       {
         protocol: "https",
-        hostname: "*.public.blob.vercel-storage.com",
-        pathname: "/**",
+        hostname: "cdn.discordapp.com",
+        pathname: "/avatars/**",
+      },
+      {
+        protocol: "https",
+        hostname: "team.polsar.studio",
+        pathname: "/api/v1/users/**",
       },
     ],
   },

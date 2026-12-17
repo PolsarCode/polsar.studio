@@ -1,14 +1,10 @@
 import Image from "next/image";
-import { cacheLife, cacheTag } from "next/cache";
-import { getGithubRepository, type GithubRepository } from "@/lib/github";
-import { listRepositoryProfiles, REPOSITORIES_TAG, type RepositoryProfile } from "@/lib/repositories";
-import { getCachedTags } from "@/lib/cached-tags";
-import { resolveTagNames } from "@/lib/tags";
+import { initials } from "@/lib/initials";
+import { getTags, getTeamRepositories, type TeamRepository } from "@/lib/team-api";
 import { TagList } from "@/components/tag-list";
 import { TagFilter } from "@/components/tag-filter";
 import { getMembers, type Member } from "@/components/members";
 import { RepositoryDetails } from "@/components/repository-details";
-import { initials } from "@/lib/members";
 
 const COVER_COLORS = ["bg-mint", "bg-sky", "bg-coral", "bg-grape", "bg-sun", "bg-rose"];
 
@@ -27,32 +23,15 @@ const COVER_SHAPES = [
   </>,
 ];
 
-export type Repository = GithubRepository & { tags: string[]; members: Member[]; name: string; website: string };
-
-async function getRepositoryProfiles(): Promise<RepositoryProfile[]> {
-  "use cache";
-  cacheTag(REPOSITORIES_TAG);
-  try {
-    const result = await listRepositoryProfiles();
-    cacheLife("hours");
-    return result;
-  } catch {
-    cacheLife("minutes");
-    return [];
-  }
-}
+export type Repository = Omit<TeamRepository, "members"> & { url: string; members: Member[] };
 
 export async function getRepositories(): Promise<Repository[]> {
-  const [profiles, tags, members] = await Promise.all([getRepositoryProfiles(), getCachedTags(), getMembers()]);
-  return Promise.all(
-    profiles.map(async ({ fullName, tagIds, memberIds, name, website }) => ({
-      ...(await getGithubRepository(fullName)),
-      tags: resolveTagNames(tagIds, tags),
-      members: members.filter((member) => memberIds.includes(member.id)),
-      name,
-      website,
-    })),
-  );
+  const [repositories, members] = await Promise.all([getTeamRepositories(), getMembers()]);
+  return repositories.map((repository) => ({
+    ...repository,
+    url: `https://github.com/${repository.fullName}`,
+    members: repository.members.flatMap(({ id }) => members.find((member) => member.id === id) ?? []),
+  }));
 }
 
 export async function RepositoryGrid({ limit, filterable = false }: { limit?: number; filterable?: boolean }) {
@@ -65,10 +44,10 @@ export async function RepositoryGrid({ limit, filterable = false }: { limit?: nu
     const cover = (
       <>
         {COVER_SHAPES[index % COVER_SHAPES.length]}
-        <Image src={`https://opengraph.githubassets.com/1/${repository.fullName}`} alt="" fill sizes="(min-width: 640px) 36rem, 100vw" className="object-cover" />
+        {repository.coverUrl && <Image src={repository.coverUrl} alt="" fill sizes="(min-width: 640px) 36rem, 100vw" className="object-cover" />}
       </>
     );
-    const tags = repository.tags.length > 0 ? repository.tags : [...new Set([repository.language, ...repository.topics].filter((tag): tag is string => Boolean(tag)))];
+    const tags = repository.tags.length > 0 ? repository.tags : repository.language ? [repository.language] : [];
     return (
       <li key={repository.fullName} className="scroll-rise min-w-0">
         <div className="group relative flex h-full flex-col overflow-hidden rounded-[2rem] border border-line bg-surface transition duration-300 hover:scale-[1.02] hover:shadow-[0_12px_30px_-12px_rgb(46_41_37/0.25)]">
@@ -91,7 +70,7 @@ export async function RepositoryGrid({ limit, filterable = false }: { limit?: nu
     );
   });
   if (filterable) {
-    const order = (await getCachedTags()).map((tag) => tag.name);
+    const order = (await getTags()).map((tag) => tag.name);
     const rank = (tag: string) => (order.includes(tag) ? order.indexOf(tag) : order.length);
     const tags = [...new Set(repositories.flatMap((repository) => repository.tags))].sort((a, b) => rank(a) - rank(b));
     return <TagFilter tags={tags} itemTags={repositories.map((repository) => repository.tags)} items={cards} className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,18rem),1fr))] gap-5 sm:gap-6" />;

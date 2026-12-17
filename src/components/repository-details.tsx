@@ -3,7 +3,7 @@
 import Image from "next/image";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { initials } from "@/lib/member-details";
+import { initials } from "@/lib/initials";
 import type { Member } from "@/components/members";
 
 const AVATAR_COLORS = ["bg-sky", "bg-mint", "bg-grape", "bg-coral", "bg-sun", "bg-rose"];

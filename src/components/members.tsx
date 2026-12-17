@@ -1,8 +1,6 @@
 import Image from "next/image";
-import { cacheLife, cacheTag } from "next/cache";
-import { githubProfileUrl, initials, linkedinProfileUrl, listMembers, memberPhotoUrl, MEMBERS_TAG, type MemberProfile } from "@/lib/members";
-import { getCachedTags } from "@/lib/cached-tags";
-import { resolveTagNames } from "@/lib/tags";
+import { initials } from "@/lib/initials";
+import { getPeople, getTags } from "@/lib/team-api";
 import { TagList } from "@/components/tag-list";
 import { TagFilter } from "@/components/tag-filter";
 
@@ -10,30 +8,16 @@ const TILE_COLORS = ["bg-sky", "bg-mint", "bg-grape", "bg-coral", "bg-sun", "bg-
 
 export type Member = { id: string; name: string; position: string; avatarUrl: string; linkedinUrl: string; githubUrl: string; websiteUrl: string; tags: string[] };
 
-async function getMemberProfiles(): Promise<MemberProfile[]> {
-  "use cache";
-  cacheTag(MEMBERS_TAG);
-  try {
-    const result = await listMembers();
-    cacheLife("hours");
-    return result;
-  } catch {
-    cacheLife("minutes");
-    return [];
-  }
-}
-
 export async function getMembers(): Promise<Member[]> {
-  const [profiles, tags] = await Promise.all([getMemberProfiles(), getCachedTags()]);
-  return profiles.filter((profile) => !profile.hidden).map(({ id, name, position, linkedin, github, website, photoUrl, tagIds }) => ({
+  return (await getPeople()).map(({ id, name, jobTitle, pictureUrl, linkedin, github, website, tags }) => ({
     id,
     name,
-    position,
-    avatarUrl: memberPhotoUrl({ photoUrl, github }),
-    linkedinUrl: linkedin ? linkedinProfileUrl(linkedin) : "",
-    githubUrl: github ? githubProfileUrl(github) : "",
+    position: jobTitle,
+    avatarUrl: pictureUrl ?? "",
+    linkedinUrl: linkedin ? `https://www.linkedin.com/in/${linkedin}` : "",
+    githubUrl: github ? `https://github.com/${github}` : "",
     websiteUrl: website,
-    tags: resolveTagNames(tagIds, tags),
+    tags,
   }));
 }
 
@@ -70,7 +54,7 @@ export async function MemberGrid({ limit, filterable = false }: { limit?: number
     );
   });
   if (filterable) {
-    const order = (await getCachedTags()).map((tag) => tag.name);
+    const order = (await getTags()).map((tag) => tag.name);
     const rank = (tag: string) => (order.includes(tag) ? order.indexOf(tag) : order.length);
     const tags = [...new Set(members.flatMap((member) => member.tags))].sort((a, b) => rank(a) - rank(b));
     return <TagFilter tags={tags} itemTags={members.map((member) => member.tags)} items={cards} className="grid grid-cols-2 gap-x-4 gap-y-10 sm:gap-x-6 sm:gap-y-12 lg:grid-cols-4" />;
