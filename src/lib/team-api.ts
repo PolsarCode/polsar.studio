@@ -8,11 +8,9 @@ const TIMEOUT_MS = 8000;
 
 async function read<T>(path: string): Promise<T[]> {
   "use cache";
-  const key = process.env.TEAM_API_KEY;
   const base = (process.env.TEAM_API_URL || "https://team.polsar.studio").replace(/\/+$/, "");
   try {
-    if (!key) throw new Error("TEAM_API_KEY is not set");
-    const response = await fetch(`${base}/api/v1${path}`, { headers: { Authorization: `Bearer ${key}` }, signal: AbortSignal.timeout(TIMEOUT_MS) });
+    const response = await fetch(`${base}/api/v1${path}`, { signal: AbortSignal.timeout(TIMEOUT_MS) });
     if (!response.ok) throw new Error(`Polsar Team answered ${response.status}`);
     const { items } = (await response.json()) as { items: T[] };
     cacheLife("minutes");
