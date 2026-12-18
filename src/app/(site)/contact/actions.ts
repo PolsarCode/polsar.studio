@@ -45,11 +45,11 @@ export async function submitContact(_previous: ContactState, formData: FormData)
   if (turnstile === "failed") return { status: "error", message: "We couldn’t check that you’re human. Try again." };
 
   const secret = process.env.WEBSITE_SECRET;
-  if (!secret) {
-    console.error("WEBSITE_SECRET is not set, so contact messages cannot be delivered.");
+  const base = process.env.TEAM_API_URL?.replace(/\/+$/, "");
+  if (!secret || !base) {
+    console.error(`${secret ? "TEAM_API_URL" : "WEBSITE_SECRET"} is not set, so contact messages cannot be delivered.`);
     return { status: "error", message: FAILED };
   }
-  const base = (process.env.TEAM_API_URL || "https://team.polsar.studio").replace(/\/+$/, "");
   try {
     const response = await fetch(`${base}/api/v1/website/messages`, {
       method: "POST",

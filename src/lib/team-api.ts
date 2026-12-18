@@ -8,7 +8,12 @@ const TIMEOUT_MS = 8000;
 
 async function read<T>(path: string): Promise<T[]> {
   "use cache";
-  const base = (process.env.TEAM_API_URL || "https://team.polsar.studio").replace(/\/+$/, "");
+  const base = process.env.TEAM_API_URL?.replace(/\/+$/, "");
+  if (!base) {
+    console.error(`TEAM_API_URL is not set, so ${path} cannot be read from Polsar Team.`);
+    cacheLife("minutes");
+    return [];
+  }
   try {
     const response = await fetch(`${base}/api/v1${path}`, { signal: AbortSignal.timeout(TIMEOUT_MS) });
     if (!response.ok) throw new Error(`Polsar Team answered ${response.status}`);

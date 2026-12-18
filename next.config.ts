@@ -4,9 +4,6 @@ const nextConfig: NextConfig = {
   /* config options here */
   cacheComponents: true,
   partialPrefetching: true,
-  async redirects() {
-    return [{ source: "/admin", destination: "https://team.polsar.studio/admin/website-messages", permanent: false }];
-  },
   images: {
     minimumCacheTTL: 86400,
     remotePatterns: [
